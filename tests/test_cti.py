@@ -1,4 +1,4 @@
-"""Tests des sources externes (OpenCTI + GLPI) avec HTTP mocke, et de la règle de priorité."""
+"""Tests of the external sources (OpenCTI + GLPI) with mocked HTTP, and of the priority rule."""
 from __future__ import annotations
 
 import json
@@ -70,7 +70,7 @@ def test_opencti_desactive_sans_env():
     src = ExternalSources()
     assert src.tool_definitions() == []
     r = src.lookup_opencti("ip", "1.2.3.4")
-    assert r["trouve"] is False and "non configure" in r["raison"]
+    assert r["trouve"] is False and "not configured" in r["raison"]
 
 
 # ---------------------------------------------------------------- GLPI (mock)
@@ -96,7 +96,7 @@ def test_lookup_cmdb_asset(monkeypatch):
     r = src.lookup_cmdb_asset("SRV-DC-01")
     assert r["trouve"] and r["criticite"] == "P1 - Critique" and r["ip"] == "10.10.0.10"
     assert r["expose_internet"] is False and r["proprietaire"] == "it.admin"
-    assert src.tool_definitions()  # outil exposé car GLPI configuré
+    assert src.tool_definitions()  # tool exposed because GLPI is configured
 
 
 def test_lookup_cmdb_absent(monkeypatch):
@@ -107,13 +107,13 @@ def test_lookup_cmdb_absent(monkeypatch):
     assert r["trouve"] is False
 
 
-# ---------------------------------------------------------------- règle de priorité (garde-fou)
+# ---------------------------------------------------------------- priority rule (guardrail)
 
 def test_priorite_rehaussee_si_ioc_malveillant():
     d = _decision(ioc_trouves=["185.220.101.34"], priorite="P4")
     v = guardrails.valider_decision(d, _alerte(), [])
     assert v.decision.priorite == "P2"
-    assert any("priorite rehaussee" in c for c in v.corrections)
+    assert any("priority raised" in c for c in v.corrections)
 
 
 def test_priorite_p1_non_touchee():
@@ -132,5 +132,5 @@ def test_sans_ioc_pas_de_rehaussement():
 def test_faux_positif_avec_ioc_malveillant_est_bloque():
     d = _decision(ioc_trouves=["185.220.101.34"], priorite="P4",
                   classification="faux_positif", action_proposee="cloturer_faux_positif")
-    with pytest.raises(guardrails.GardeFouSortie, match="incohérent"):
+    with pytest.raises(guardrails.GardeFouSortie, match="inconsistent"):
         guardrails.valider_decision(d, _alerte(), [])

@@ -1,2 +1,2 @@
-"""Lab de démonstration: SIEM Elastic local + scénarios d'attaque + triage agent Mistral + Slack."""
+"""Demo lab: local Elastic SIEM + attack scenarios + Mistral agent triage + Slack."""
 __version__ = "0.1.0"

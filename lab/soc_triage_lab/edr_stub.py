@@ -1,8 +1,8 @@
-"""Stub EDR pour l'action 'Isoler l'hôte' (v2).
+"""EDR stub for the 'isolate_host' action (v2).
 
-En lab: SIMULATION (log). En production: remplacer par l'appel API réel de l'EDR
-(ex: CrowdStrike / SentinelOne / Defender for Endpoint) — jamais d'appel réseau ici
-sans EDR_API_URL explicitement configuré.
+In the lab: SIMULATION (log only). In production: replace with the real EDR
+API call (e.g. CrowdStrike / SentinelOne / Defender for Endpoint) — never any
+network call here without EDR_API_URL explicitly configured.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 
 def isolate_host(host: str, dry_run: bool = True) -> dict:
-    """Isole un hôte du réseau. dry_run=True -> simulation uniquement."""
+    """Isolates a host from the network. dry_run=True -> simulation only."""
     result = {
         "host": host,
         "action": "isolate_host",
@@ -20,11 +20,11 @@ def isolate_host(host: str, dry_run: bool = True) -> dict:
     }
     edr_url = os.environ.get("EDR_API_URL")
     if result["dry_run"] or not edr_url:
-        print(f"[EDR-STUB][SIMULATION] isolation de l'hôte '{host}' (aucun appel réseau; "
-              f"configurez EDR_API_URL + EDR_API_TOKEN pour un vrai appel)")
+        print(f"[EDR-STUB][SIMULATION] isolating host '{host}' (no network call; "
+              f"set EDR_API_URL + EDR_API_TOKEN for a real call)")
         result["status"] = "simulated"
         return result
-    # v2 réelle: POST vers l'API EDR ici (ex: /devices/{host}/isolate)
+    # Real v2: POST to the EDR API here (e.g. /devices/{host}/isolate)
     import requests
     r = requests.post(f"{edr_url.rstrip('/')}/devices/{host}/isolate",
                       headers={"Authorization": f"Bearer {os.environ['EDR_API_TOKEN']}"}, timeout=10)

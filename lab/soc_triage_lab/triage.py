@@ -1,11 +1,11 @@
-"""Boucle de tri du lab: alerte Elastic (.alerts-security-*) -> agent Mistral (soc_triage)
--> mise à jour du statut de l'alerte (API Kibana) + décision indexée + notification Slack.
+"""Lab triage loop: Elastic alert (.alerts-security-*) -> Mistral agent (soc_triage)
+-> alert status update (Kibana API) + indexed decision + Slack notification.
 
-Mapping décision -> statut Kibana:
-  - vrai_positif_probable -> "acknowledged" + message Slack VP (boutons)
-  - a_investiguer         -> "acknowledged" + message Slack doute (boutons)
-  - faux_positif          -> "closed" (aucune notif Slack; décision indexée)
-Le clic sur "Prendre en charge" dans Slack passera l'alerte en "in_progress" (slack_app.py).
+Decision -> Kibana status mapping:
+  - vrai_positif_probable -> "acknowledged" + Slack TP message (buttons)
+  - a_investiguer         -> "acknowledged" + Slack uncertainty message (buttons)
+  - faux_positif          -> "closed" (no Slack notification; decision indexed)
+Clicking "Take ownership" in Slack will move the alert to "in_progress" (slack_app.py).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .elastic import ElasticClient
 from .slack_blocks import doute_blocks, vp_blocks
 from .slack_client import SlackPoster
 
-# Le package soc_triage vit à la racine du dépôt.
+# The soc_triage package lives at the repo root.
 import sys
 _PROJECT_ROOT = str(config.PROJECT_ROOT)
 if _PROJECT_ROOT not in sys.path:
@@ -45,10 +45,10 @@ def _flatten(prefix: str, obj, out: dict) -> None:
 
 
 def alert_doc_to_soc_alert(alert_id: str, doc: dict) -> Alert:
-    """Convertit un doc d'alerte Elastic 8.x en Alert du POC soc_triage.
+    """Converts an Elastic 8.x alert doc into a POC soc_triage Alert.
 
-    En 8.x, le doc d'alerte a les champs de l'event à la racine (event, source, process, host...)
-    et les métadonnées en clés aplaties 'kibana.alert.*'.
+    In 8.x, the alert doc has the event fields at the root (event, source, process, host...)
+    and the metadata as flattened 'kibana.alert.*' keys.
     """
     champs: dict = {}
     for k, v in doc.items():
@@ -70,7 +70,7 @@ def alert_doc_to_soc_alert(alert_id: str, doc: dict) -> Alert:
         source="SIEM-ELASTIC",
         timestamp=doc.get("@timestamp", ""),
         severite_brute=str(doc.get("kibana.alert.severity", "medium")),
-        titre=doc.get("kibana.alert.rule.name", "Alerte Elastic"),
+        titre=doc.get("kibana.alert.rule.name", "Elastic alert"),
         description=str(description),
         champs=champs,
     )
@@ -88,22 +88,22 @@ def _flatten_into(out: dict, prefix: str, obj) -> dict:
 
 
 def _pour_contre(decision, alert: Alert) -> tuple[list[str], list[str]]:
-    """Extrait des éléments pour/contre simples à partir de la décision (pour le message Slack doute)."""
+    """Extracts simple for/against elements from the decision (for the Slack uncertainty message)."""
     pour: list[str] = []
     contre: list[str] = []
     if decision.ioc_trouves:
-        pour.append(f"IOC confirmé(s) en base TI locale/OpenCTI: {', '.join(decision.ioc_trouves)}")
+        pour.append(f"IOC(s) confirmed in local TI base/OpenCTI: {', '.join(decision.ioc_trouves)}")
     if decision.techniques_mitre:
-        pour.append(f"Techniques MITRE probables: {', '.join(decision.techniques_mitre)}")
+        pour.append(f"Likely MITRE techniques: {', '.join(decision.techniques_mitre)}")
     if decision.injection_prompt_detectee:
-        pour.append("Tentative d'injection de prompt détectée dans le contenu de l'alerte")
+        pour.append("Prompt injection attempt detected in the alert content")
     if not decision.ioc_trouves:
-        contre.append("Aucun IOC connu dans les sources TI ne correspond")
+        contre.append("No known IOC in the TI sources matches")
     if alert.severite_brute in ("low", "medium"):
-        contre.append(f"Sévérité brute de la règle seulement '{alert.severite_brute}'")
+        contre.append(f"Rule raw severity only '{alert.severite_brute}'")
     if decision.confiance < 0.75:
-        contre.append(f"Confiance du modèle faible ({decision.confiance:.2f})")
-    return pour or ["Comportement anormal remonté par la règle"], contre or ["Aucun élément bénin identifié"]
+        contre.append(f"Low model confidence ({decision.confiance:.2f})")
+    return pour or ["Abnormal behavior flagged by the rule"], contre or ["No benign element identified"]
 
 
 def _load_state() -> dict:
@@ -113,8 +113,8 @@ def _load_state() -> dict:
 
 
 def _signature(doc: dict) -> str:
-    """Empreinte d'un événement sous-jacent (évite les doublons quand une règle re-tire
-    sur la même fenêtre glissante): règle + hôte + ip + commande + hash."""
+    """Fingerprint of an underlying event (avoids duplicates when a rule re-fires
+    on the same sliding window): rule + host + ip + command + hash."""
     import hashlib
     core = json.dumps({
         "rule": doc.get("kibana.alert.rule.uuid", ""),
@@ -137,7 +137,7 @@ def _save_state(state: dict) -> None:
 def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
                              statuses: list[str] = ("open", "acknowledged"),
                              max_alertes: int = 50) -> list[dict]:
-    """Traite les alertes lab non encore vues. Renvoie la liste des décisions appliquées."""
+    """Processes lab alerts not yet seen. Returns the list of applied decisions."""
     state = _load_state()
     vus = set(state.get("traitees", []))
     signatures = set(state.get("signatures", []))
@@ -150,7 +150,7 @@ def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
         doc = a["doc"]
         sig = _signature(doc)
         if sig in signatures:
-            vus.add(alert_id)  # même détection déjà traitée (règle re-tirée sur la fenêtre)
+            vus.add(alert_id)  # same detection already processed (rule re-fired on the window)
             continue
         try:
             alert = alert_doc_to_soc_alert(alert_id, doc)
@@ -158,16 +158,18 @@ def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
             decision = res.decision
             nouveau_statut = STATUS_BY_CLASSIFICATION[decision.classification]
 
-            # 1. maj statut côté Kibana (API officielle signals/status)
+            # 1. status update on the Kibana side (official signals/status API)
             es.update_alert_status(alert_id, nouveau_statut)
 
-            # 1b. la justification de l'agent va automatiquement dans les NOTES de l'alerte (flyout Kibana)
+            # 1b. the agent's justification automatically goes into the alert NOTES (Kibana flyout)
+            # Field tokens (classification=, action_proposee=, ioc_trouves=, ...) mirror the
+            # decision schema keys — keep them untranslated.
             note_text = (
                 f"[soc_triage · {getattr(agent, 'model', '?')}] classification={decision.classification} "
-                f"(confiance {decision.confiance:.2f}, {decision.priorite})\n"
-                f"action_proposee={decision.action_proposee} (validation humaine requise: "
+                f"(confidence {decision.confiance:.2f}, {decision.priorite})\n"
+                f"action_proposee={decision.action_proposee} (human validation required: "
                 f"{decision.validation_humaine_requise})\n"
-                f"ioc_trouves={', '.join(decision.ioc_trouves) or 'aucun'}\n"
+                f"ioc_trouves={', '.join(decision.ioc_trouves) or 'none'}\n"
                 f"mitre={', '.join(decision.techniques_mitre) or '—'}\n"
                 f"injection_prompt_detectee={decision.injection_prompt_detectee}\n"
                 f"justification: {decision.justification}"
@@ -175,9 +177,9 @@ def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
             try:
                 es.add_alert_note(alert_id, note_text)
             except Exception as e:
-                print(f"[triage] note non écrite sur {alert_id[:12]}…: {e}")
+                print(f"[triage] note not written on {alert_id[:12]}…: {e}")
 
-            # 2. décision indexée dans soc-triage-decisions
+            # 2. decision indexed in soc-triage-decisions
             rule_name = doc.get("kibana.alert.rule.name", "")
             event_view = {k: v for k, v in doc.items() if not k.startswith("kibana.") and k != "@timestamp"}
             slack_ts = None
@@ -204,7 +206,7 @@ def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
                 "justification": decision.justification,
                 "slack_ts": slack_ts,
                 "slack_channel": slack.channel or "#soc-triage",
-                "modele": getattr(agent, "model", "inconnu"),
+                "modele": getattr(agent, "model", "unknown"),
                 "decision_complete": decision.model_dump(mode="json"),
             }
             es.index_decision(alert_id, payload)
@@ -216,11 +218,11 @@ def triage_nouvelles_alertes(agent, es: ElasticClient, slack: SlackPoster,
                             "statut": nouveau_statut, "slack_ts": slack_ts,
                             "injection": decision.injection_prompt_detectee})
             print(f"[triage] {alert_id[:12]}… {rule_name[:45]:<45} -> "
-                  f"{decision.classification:<24} statut={nouveau_statut}"
+                  f"{decision.classification:<24} status={nouveau_statut}"
                   f"{' INJECTION' if decision.injection_prompt_detectee else ''}"
                   f"{' slack_ts=' + slack_ts if slack_ts else ''}")
         except Exception as e:
-            print(f"[triage] ERREUR alerte {alert_id[:12]}…: {type(e).__name__}: {e}")
+            print(f"[triage] ERROR alert {alert_id[:12]}…: {type(e).__name__}: {e}")
             results.append({"alert_id": alert_id, "erreur": f"{type(e).__name__}: {e}"})
     state["traitees"] = sorted(vus)
     state["signatures"] = sorted(signatures)

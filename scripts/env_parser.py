@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Émet les couples clé/valeur d'un .env séparés par NUL, sans les exécuter."""
+"""Emit the key/value pairs of a .env file, NUL-separated, without executing them."""
 from __future__ import annotations
 
 import re

@@ -1,8 +1,8 @@
-"""Poste les alertes dans Slack.
+"""Posts alerts to Slack.
 
-- Mode réel: Web API chat.postMessage (SLACK_BOT_TOKEN + SLACK_CHANNEL_ID).
-- Mode dry-run (défaut si pas de token): affiche le JSON Block Kit exact dans la console,
-  identique à ce qui serait envoyé — rejouable sans workspace Slack.
+- Real mode: Web API chat.postMessage (SLACK_BOT_TOKEN + SLACK_CHANNEL_ID).
+- Dry-run mode (default when no token): prints the exact Block Kit JSON to the console,
+  identical to what would be sent — replayable without a Slack workspace.
 """
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ class SlackPoster:
         self._client = None
         if not self.dry_run:
             if not config.slack_configured():
-                raise RuntimeError("Config Slack incomplète (SLACK_BOT_TOKEN/SLACK_CHANNEL_ID manquants)")
+                raise RuntimeError("Incomplete Slack config (SLACK_BOT_TOKEN/SLACK_CHANNEL_ID missing)")
             from slack_sdk import WebClient
             self._client = WebClient(token=config.SLACK_BOT_TOKEN)
 
     def post(self, text: str, blocks: list[dict]) -> str | None:
-        """Poste un message; renvoie le ts Slack (None en dry-run après impression)."""
+        """Posts a message; returns the Slack ts (None in dry-run after printing)."""
         if self.dry_run:
-            print("\n----- SLACK DRY-RUN : message qui serait posté dans #soc-triage -----")
+            print("\n----- SLACK DRY-RUN: message that would be posted to #soc-triage -----")
             print(json.dumps({"channel": "#soc-triage", "text": text, "blocks": blocks},
                              ensure_ascii=False, indent=2))
             print("---------------------------------------------------------------------\n")

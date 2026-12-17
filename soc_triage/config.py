@@ -1,4 +1,4 @@
-"""Configuration: resolution de la cle API et des chemins, sans jamais ecrire la cle sur disque."""
+"""Configuration: API key and path resolution, never writing the key to disk."""
 from __future__ import annotations
 
 import os
@@ -14,7 +14,7 @@ DEFAULT_MODEL = "mistral-small-latest"
 
 
 def load_api_key() -> str | None:
-    """Ordre de precedence: env MISTRAL_API_KEY > fichier pointé par MISTRAL_API_KEY_FILE > .env local du projet."""
+    """Precedence order: env MISTRAL_API_KEY > file pointed to by MISTRAL_API_KEY_FILE > project-local .env."""
     key = os.environ.get("MISTRAL_API_KEY", "").strip()
     if key:
         return key

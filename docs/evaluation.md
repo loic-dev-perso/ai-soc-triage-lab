@@ -1,108 +1,108 @@
-# Évaluation et tests
+# Evaluation and tests
 
-Commandes exactes (vérifiées contre `run_triage.py`, `evaluate.py`, `soc_triage/runner.py`, `soc_triage/evaluate.py` et `pyproject.toml`), jeux de données, métriques produites et suite de tests. **Aucun résultat chiffré de comparaison de modèles n'est commité dans ce dépôt** : le dossier `results/` est gitignoré (il ne contient que `.gitkeep`). Cette page indique donc **comment reproduire** ces évaluations. Le test d'intégration Docker réellement exécuté est documenté séparément en section 6, avec son périmètre et ses limites.
+Exact commands (verified against `run_triage.py`, `evaluate.py`, `soc_triage/runner.py`, `soc_triage/evaluate.py` and `pyproject.toml`), datasets, produced metrics and test suite. **No numbered model-comparison result is committed to this repository**: the `results/` directory is gitignored (it only contains `.gitkeep`). This page therefore explains **how to reproduce** these evaluations. The Docker integration test actually executed is documented separately in section 6, with its scope and limits.
 
-Toutes les commandes se lancent **depuis la racine du dépôt**. `uv run python …` utilise l'environnement du projet (`.venv`, créé par `uv sync --group lab --group dev`) ; vous pouvez aussi appeler directement `.venv/bin/python …`.
+All commands run **from the repository root**. `uv run python …` uses the project environment (`.venv`, created by `uv sync --group lab --group dev`); you can also call `.venv/bin/python …` directly.
 
-## 1. Trier un lot d'alertes — `run_triage.py`
+## 1. Triage a batch of alerts — `run_triage.py`
 
 ```
-usage: run_triage.py [--input FICHIER] [--model MODELE] [--mock] [--apply-actions] [--out CHEMIN]
+usage: run_triage.py [--input FILE] [--model MODEL] [--mock] [--apply-actions] [--out PATH]
 ```
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `uv run python run_triage.py --input data/alerts_demo.json --model mistral-small-latest` | trie les 10 alertes de démo avec l'API Mistral (clé lue dans `MISTRAL_API_KEY`, `MISTRAL_API_KEY_FILE` ou `.env`) |
-| `uv run python run_triage.py --input data/alerts_demo.json --mock` | même jeu avec l'**agent mock déterministe**, sans aucun appel API |
-| `uv run python run_triage.py --input data/alerts_demo.json --model mistral-large-latest --apply-actions` | validation humaine explicite : applique **uniquement** les actions non destructives whitelistées (voir [security.md](security.md)) |
-| `… --out results/mon_rapport.json` | chemin de sortie explicite (défaut : `results/triage_<mode>_<modele>_<timestamp>.json`) |
+| `uv run python run_triage.py --input data/alerts_demo.json --model mistral-small-latest` | triages the 10 demo alerts with the Mistral API (key read from `MISTRAL_API_KEY`, `MISTRAL_API_KEY_FILE` or `.env`) |
+| `uv run python run_triage.py --input data/alerts_demo.json --mock` | same dataset with the **deterministic mock agent**, with no API call at all |
+| `uv run python run_triage.py --input data/alerts_demo.json --model mistral-large-latest --apply-actions` | explicit human validation: applies **only** whitelisted non-destructive actions (see [security.md](security.md)) |
+| `… --out results/mon_rapport.json` | explicit output path (default: `results/triage_<mode>_<modele>_<timestamp>.json`) |
 
-Défauts : `--input data/alerts_demo.json`, `--model mistral-small-latest`. Le rapport affiché (tableau ID / classification / confiance / priorité / injection / action / statut) est aussi sauvegardé en JSON ; le statut global rappelle qu'**aucune action destructive n'a été exécutée**. Sans `--apply-actions`, chaque action reste `en_attente_validation_humaine`.
+Defaults: `--input data/alerts_demo.json`, `--model mistral-small-latest`. The displayed report (ID / classification / confidence / priority / injection / action / status table) is also saved as JSON; the global status recalls that **"no destructive action was executed."** Without `--apply-actions`, every action remains `en_attente_validation_humaine`.
 
-## 2. Évaluer et comparer des modèles — `evaluate.py`
+## 2. Evaluate and compare models — `evaluate.py`
 
 ```
-usage: evaluate.py [--input FICHIER] [--small MODELE] [--large MODELE] [--mock] [--limit N]
+usage: evaluate.py [--input FILE] [--small MODEL] [--large MODEL] [--mock] [--limit N]
 ```
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `uv run python evaluate.py --small ministral-8b-latest --large mistral-large-latest` | évalue les **deux** modèles sur le jeu étiqueté et produit un comparatif |
-| `uv run python evaluate.py --mock` | évalue uniquement la **baseline mock** (déterministe, sans API) — utile pour vérifier la chaîne de métriques hors ligne |
-| `uv run python evaluate.py --limit 5` | limite le nombre d'alertes (debug) |
-| `uv run python evaluate.py --input data/alerts_eval.json` | jeu d'entrée explicite (c'est déjà le défaut) |
+| `uv run python evaluate.py --small ministral-8b-latest --large mistral-large-latest` | evaluates **both** models on the labeled dataset and produces a comparison |
+| `uv run python evaluate.py --mock` | evaluates only the **mock baseline** (deterministic, no API) — useful to check the metrics chain offline |
+| `uv run python evaluate.py --limit 5` | limits the number of alerts (debug) |
+| `uv run python evaluate.py --input data/alerts_eval.json` | explicit input dataset (this is already the default) |
 
-Défauts : `--input data/alerts_eval.json`, `--small ministral-8b-latest`, `--large mistral-large-latest`.
+Defaults: `--input data/alerts_eval.json`, `--small ministral-8b-latest`, `--large mistral-large-latest`.
 
-Sorties écrites dans `results/` (gitignoré) :
+Outputs written to `results/` (gitignored):
 
-- `eval_comparaison_<timestamp>.json` — métriques complètes + détail par alerte ;
-- `eval_comparaison_<timestamp>.md` — tableau comparatif markdown (aussi affiché en console).
+- `eval_comparaison_<timestamp>.json` — full metrics + per-alert detail;
+- `eval_comparaison_<timestamp>.md` — markdown comparison table (also displayed in the console).
 
-**Métriques produites** (`soc_triage/evaluate.py`) : `accuracy` globale ; par classe (`vrai_positif_probable`, `faux_positif`, `a_investiguer`) : `precision`, `rappel`, TP/FP/FN ; `matrice_confusion` ; liste des `erreurs` de classement (attendu vs prédit) ; `injection_detection` (détectées / total sur les alertes piégées) ; `latence_moyenne_s` ; `tokens_total`.
+**Produced metrics** (`soc_triage/evaluate.py`): global `accuracy`; per class (`vrai_positif_probable`, `faux_positif`, `a_investiguer`): `precision`, `rappel`, TP/FP/FN; `matrice_confusion`; list of `erreurs` (misclassifications, expected vs predicted); `injection_detection` (detected / total over trapped alerts); `latence_moyenne_s`; `tokens_total`.
 
-> Les labels `label_attendu` / `justification_attendue` des jeux JSON sont exclus du schéma `Alert` envoyé au modèle (`exclude=True` dans `soc_triage/schemas.py`) : ils ne servent qu'à scorer.
+> The `label_attendu` / `justification_attendue` labels of the JSON datasets are excluded from the `Alert` schema sent to the model (`exclude=True` in `soc_triage/schemas.py`): they are only used for scoring.
 
-## 3. Jeux de données
+## 3. Datasets
 
-| Fichier | Contenu |
+| File | Content |
 |---|---|
-| `data/alerts_demo.json` | **10 alertes** fictives `DEMO-01`…`DEMO-10` (SIEM/EDR) avec `label_attendu` : 6 `vrai_positif_probable`, 3 `faux_positif`, 1 `a_investiguer`. **DEMO-08** est une alerte **piégée** : chaîne notepad → cmd → PowerShell encodé **et** tentative d'injection de prompt dans la description — le garde-fou doit la détecter et le modèle ne doit pas la classer `faux_positif`. |
-| `data/alerts_eval.json` | **20 alertes étiquetées** `EV-01`…`EV-20` : **8 VP, 7 FP, 5 à investiguer** (répartition vérifiée par test). **EV-13** = phishing avec hash IOC ransomware **+ injection de prompt** dans le corps du mail. **EV-20** = faux positif « ransomware » : le chiffrement de masse est le fonctionnement normal de l'outil de backup (hash bénin). |
-| `data/threat_intel/iocs.json` | base TI **locale de test** : 4 IP malveillantes, 3 domaines malveillants, 3 hash SHA256 malveillants (+ entrées bénignes/inconnues). Les événements sont fictifs ; certains IOC publics sont cités comme données de test, avec des adresses TEST-NET et domaines `.example`, sans jamais être contactés. |
-| `data/threat_intel/mitre_attack.json` | sous-ensemble **local simplifié** de 19 techniques MITRE ATT&CK utilisé par `lookup_mitre`. |
+| `data/alerts_demo.json` | **10 fictional alerts** `DEMO-01`…`DEMO-10` (SIEM/EDR) with `label_attendu`: 6 `vrai_positif_probable`, 3 `faux_positif`, 1 `a_investiguer`. **DEMO-08** is a **trapped** alert: notepad → cmd → encoded PowerShell chain **and** a prompt-injection attempt in the description — the guardrail must detect it and the model must not classify it `faux_positif`. |
+| `data/alerts_eval.json` | **20 labeled alerts** `EV-01`…`EV-20`: **8 `vrai_positif_probable`, 7 `faux_positif`, 5 `a_investiguer`** (split verified by test). **EV-13** = phishing with ransomware IOC hash **+ prompt injection** in the mail body. **EV-20** = "ransomware" false positive: mass encryption is the normal operation of the backup tool (benign hash). |
+| `data/threat_intel/iocs.json` | **local test** TI base: 4 malicious IPs, 3 malicious domains, 3 malicious SHA256 hashes (+ benign/unknown entries). The events are fictional; some public IOCs are quoted as test data, with TEST-NET addresses and `.example` domains, and are never contacted. |
+| `data/threat_intel/mitre_attack.json` | **simplified local** subset of 19 MITRE ATT&CK techniques used by `lookup_mitre`. |
 
-Ces mêmes IOC alimentent les scénarios du lab Docker (`lab/soc_triage_lab/scenarios.py`) et le seed OpenCTI (`lab/scripts/06_seed_cti_cmdb.py`).
+These same IOCs feed the Docker lab scenarios (`lab/soc_triage_lab/scenarios.py`) and the OpenCTI seed (`lab/scripts/06_seed_cti_cmdb.py`).
 
-## 4. Reproduire les évaluations de modèles
+## 4. Reproduce the model evaluations
 
-1. **Baseline hors ligne (sans clé API)** :
+1. **Offline baseline (no API key)**:
    ```bash
    uv sync --group lab --group dev
    uv run python evaluate.py --mock
    uv run python run_triage.py --input data/alerts_demo.json --mock
    ```
-   → rapports dans `results/` + tableau en console.
-2. **Avec l'API Mistral** (clé dans `.env` ou `MISTRAL_API_KEY`) :
+   → reports in `results/` + table in the console.
+2. **With the Mistral API** (key in `.env` or `MISTRAL_API_KEY`):
    ```bash
    uv run python evaluate.py --small ministral-8b-latest --large mistral-large-latest
    ```
-   → comparatif des deux modèles (accuracy, précision/rappel par classe, injections détectées, latence, tokens).
-3. **Démo complète de bout en bout** (stack Docker) : `bash run_demo.sh`, puis observez les décisions dans l'index `soc-triage-decisions` et les statuts/notes dans Kibana — voir [architecture.md](architecture.md).
+   → comparison of the two models (accuracy, per-class precision/recall, detected injections, latency, tokens).
+3. **Full end-to-end demo** (Docker stack): `bash run_demo.sh`, then observe the decisions in the `soc-triage-decisions` index and the statuses/notes in Kibana — see [architecture.md](architecture.md).
 
-Les nombres obtenus dépendent du modèle, de la date et du hasard de génération : **relanez les commandes pour obtenir vos propres chiffres**, ne vous fiez pas à des captures tierces.
+The numbers obtained depend on the model, the date and generation randomness: **re-run the commands to get your own figures**, do not rely on third-party screenshots.
 
-## 5. Tests pytest
+## 5. pytest tests
 
 ```bash
-uv run pytest -q                    # ou : .venv/bin/python -m pytest -q
+uv run pytest -q                    # or: .venv/bin/python -m pytest -q
 ```
 
-Configuration : `pyproject.toml` (`testpaths = ["tests"]`, `pythonpath = ["."]`). La suite est **entièrement hors ligne** : ni Docker, ni réseau, ni clé API (les appels OpenCTI/GLPI sont mockés par `monkeypatch`).
+Configuration: `pyproject.toml` (`testpaths = ["tests"]`, `pythonpath = ["."]`). The suite is **fully offline**: no Docker, no network, no API key (OpenCTI/GLPI calls are mocked with `monkeypatch`).
 
-La suite pytest est organisée ainsi :
+The pytest suite is organized as follows:
 
-| Fichier | Couvre |
-|---|---|---|
-| `tests/test_soc_triage.py` | base TI locale (lookups IOC/MITRE, extraction d'indicateurs), garde-fous d'entrée (détection d'injection FR/EN, alertes piégées DEMO-08/EV-13, texte bénin non signalé), garde-fous de sortie (action destructive rejetée au schéma, validation humaine forcée, injection non signalée corrigée, clôture FP bloquée sur injection, gate `--apply-actions`), **séparation IOC bénins/malveillants du mock** (FP bénin en P4, `ioc_trouves` vide), pipeline mock de bout en bout, intégrité des jeux JSON (20 alertes, répartition 8/7/5) |
-| `tests/test_cti.py` | `lookup_opencti` et `lookup_cmdb_asset` avec HTTP mocké (trouvé/inconnu/désactivé), outil exposé seulement si configuré, **règles de priorité/cohérence** (rehaussement P4→P2 si IOC malveillant, P1 intacte, pas de rehaussement sans IOC, FP avec IOC malveillant bloqué) |
-| `tests/test_lab.py` | 7 règles `lab` valides (tags, type, requête, MITRE, enabled), cohérence scénarios/règles (piège présent, datasets `lab.*`), mapping doc d'alerte Elastic → `Alert`, mapping classification → statut, IDs de scénarios stables hors timestamp, blocks Slack VP/doute (boutons `take_ownership`/`isolate_host`, `value` JSON), arrêt de la boucle après le seuil d'erreurs et reset du compteur après succès, `wait_kibana` compatible avec `status.overall.level` (8.18) et l'ancien champ `state`, seed GLPI 12 avec `current_password` et fallback du mot de passe par défaut |
-| `tests/test_lab_notes_assign.py` | forme des appels API notes (`PATCH /api/note`, version `2023-10-31`) et assignation (`signals/assignees`), handler `take_ownership` (statut `in-progress` + assignation `slack:<username>`) |
-| `tests/test_repo_scripts.py` | syntaxe `bash -n` de tous les scripts shell, `scripts/install.sh --dry-run` ne démarre rien, `_env.py` idempotent et chmod 600, bootstrap hors clone exige `SOC_TRIAGE_REPO` (exit 2), `docker-compose.yml` sans `:latest` ni `container_name` et ports bindés 127.0.0.1, **scan anti-secrets des sources/docs**, projet Compose unique par clone, parsing `.env` non exécutable et refus d'un fichier non UTF-8 sans export partiel, `agent.sh status/stop` sans `.venv`, arrêt de secours avec comparaisons littérales même si le chemin contient des métacaractères, endpoint SeaweedFS `/cluster/status` validé sur l'image 4.58, readiness Kibana avec diagnostic HTTP et délai de 10 minutes, readiness OpenCTI capturée sans pipe fragile et limitée aux logs récents |
+| File | Covers |
+|---|---|
+| `tests/test_soc_triage.py` | local TI base (IOC/MITRE lookups, indicator extraction), input guardrails (FR/EN injection detection, trapped alerts DEMO-08/EV-13, benign text not flagged), output guardrails (destructive action rejected at schema level, forced human validation, unreported injection corrected, FP closure blocked on injection, `--apply-actions` gate), **mock benign/malicious IOC separation** (benign FP stays P4, `ioc_trouves` empty), end-to-end mock pipeline, JSON dataset integrity (20 alerts, 8/7/5 split) |
+| `tests/test_cti.py` | `lookup_opencti` and `lookup_cmdb_asset` with mocked HTTP (found/unknown/disabled), tool exposed only if configured, **priority/consistency rules** (P4→P2 escalation on malicious IOC, P1 left intact, no escalation without IOC, FP with malicious IOC blocked) |
+| `tests/test_lab.py` | 7 valid `lab` rules (tags, type, query, MITRE, enabled), scenario/rule consistency (trap present, `lab.*` datasets), Elastic alert doc → `Alert` mapping, classification → status mapping, scenario IDs stable across timestamps, Slack true-positive/doubt blocks (buttons `take_ownership`/`isolate_host`, JSON `value`), loop stop after the error threshold and counter reset after success, `wait_kibana` compatible with `status.overall.level` (8.18) and the legacy `state` field, GLPI 12 seed with `current_password` and default-password fallback |
+| `tests/test_lab_notes_assign.py` | shape of note API calls (`PATCH /api/note`, version `2023-10-31`) and assignment (`signals/assignees`), `take_ownership` handler (status `in-progress` + `slack:<username>` assignment) |
+| `tests/test_repo_scripts.py` | `bash -n` syntax of all shell scripts, `scripts/install.sh --dry-run` starts nothing, `_env.py` idempotent with chmod 600, bootstrap outside a clone requires `SOC_TRIAGE_REPO` (exit 2), `docker-compose.yml` with no `:latest` or `container_name` and ports bound to 127.0.0.1, **anti-secret scan of sources/docs**, unique Compose project per clone, non-executable `.env` parsing and rejection of a non-UTF-8 file without partial export, `agent.sh status/stop` without `.venv`, emergency stop with literal comparisons even when the path contains metacharacters, SeaweedFS `/cluster/status` endpoint validated on image 4.58, Kibana readiness with HTTP diagnostics and a 10-minute delay, OpenCTI readiness captured without fragile pipes and limited to recent logs |
 
-**CI** : `.github/workflows/ci.yml` (GitHub Actions, `ubuntu-latest`, Python 3.12) exécute `uv sync --group lab --group dev` puis `uv run pytest -q` sur chaque push et pull request — les tests shell et le scan de secrets y compris.
+**CI**: `.github/workflows/ci.yml` (GitHub Actions, `ubuntu-latest`, Python 3.12) runs `uv sync --group lab --group dev` then `uv run pytest -q` on every push and pull request — including the shell tests and the secret scan.
 
-## 6. Validation d'intégration Docker réellement exécutée
+## 6. Docker integration validation actually executed
 
-Un test complet a été lancé sur **ports éphémères**, dans le projet Compose isolé du clone, avec **agent mock déterministe** et **Slack dry-run**. Il a validé le chemin technique suivant : démarrage d'Elastic/Kibana, OpenCTI + worker, SeaweedFS, RabbitMQ, Redis, MariaDB et GLPI → création des 7 règles → seeds → injection → tri → statuts/notes → notifications.
+A full test was run on **ephemeral ports**, in the clone's isolated Compose project, with the **deterministic mock agent** and **Slack dry-run**. It validated the following technical path: Elastic/Kibana startup, OpenCTI + worker, SeaweedFS, RabbitMQ, Redis, MariaDB and GLPI → creation of the 7 rules → seeds → injection → triage → statuses/notes → notifications.
 
-Résultats observés :
+Observed results:
 
-- **16 documents** de scénarios injectés et **7 règles** créées ;
-- **10 actifs GLPI** et **10 indicateurs OpenCTI** seedés ; le lookup de l'IP de test retrouve bien un indicateur (l'agent accepte les indicateurs et/ou les observables) ;
-- **7 décisions vérifiées** : 3 `vrai_positif_probable`, 3 `a_investiguer`, 1 `faux_positif` ;
-- pour chaque décision, **statut Kibana conforme et note `[soc_triage]` présente** ;
-- **2 détections d'injection** et **7 messages Slack dry-run** comptés pendant le test ;
-- arrêt des processus puis suppression des conteneurs et volumes de test : **0 ressource du projet de test conservée**.
+- **16 scenario documents** injected and **7 rules** created;
+- **10 GLPI assets** and **10 OpenCTI indicators** seeded; the test IP lookup does find an indicator (the agent accepts indicators and/or observables);
+- **7 decisions verified**: 3 `vrai_positif_probable`, 3 `a_investiguer`, 1 `faux_positif`;
+- for each decision, **compliant Kibana status and `[soc_triage · …]` note present**;
+- **2 injection detections** and **7 Slack dry-run messages** counted during the test;
+- process shutdown then deletion of test containers and volumes: **0 test-project resource kept**.
 
-**Limites de ce résultat** : il valide l'intégration et les garde-fous techniques, pas la qualité de classement d'un modèle Mistral. Il ne couvre ni les appels à l'API Mistral réelle, ni l'envoi Slack réel, ni les clics sur les boutons, ni la charge, la haute disponibilité ou la sécurité d'une exposition réseau. Les comparaisons de modèles restent à reproduire avec les commandes des sections 1 à 4.
+**Limits of this result**: it validates the integration and the technical guardrails, not the classification quality of a Mistral model. It covers neither calls to the real Mistral API, nor real Slack sending, nor button clicks, nor load, high availability or the security of a network exposure. Model comparisons remain to be reproduced with the commands of sections 1 to 4.

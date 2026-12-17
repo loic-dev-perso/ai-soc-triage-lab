@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Setup idempotent d'Elastic pour le lab:
-  - template de mapping logs-lab-*
-  - index soc-triage-decisions
-  - (re)création des 7 règles de détection taguées 'lab' via l'API Kibana
+"""Idempotent Elastic setup for the lab:
+  - logs-lab-* mapping template
+  - soc-triage-decisions index
+  - (re)creation of the 7 detection rules tagged 'lab' via the Kibana API
 
-Usage depuis la racine : uv run python lab/scripts/01_setup_elastic.py
+Usage from the root: uv run python lab/scripts/01_setup_elastic.py
 """
 from __future__ import annotations
 
@@ -21,22 +21,22 @@ from soc_triage_lab.rules import lab_rules
 
 def main() -> int:
     es = ElasticClient()
-    print("[01] Attente d'Elasticsearch...")
+    print("[01] Waiting for Elasticsearch...")
     es.wait_es()
-    print("[01] Template logs-lab-* + index soc-triage-decisions...")
+    print("[01] logs-lab-* template + soc-triage-decisions index...")
     es.ensure_logs_template()
     es.ensure_decisions_index()
 
-    print("[01] Suppression des anciennes règles 'lab' (idempotent)...")
+    print("[01] Deleting old 'lab' rules (idempotent)...")
     for r in es.list_lab_rules():
         es.delete_rule(r["id"])
-        print(f"     - supprimée: {r['name']}")
+        print(f"     - deleted: {r['name']}")
 
-    print("[01] Création des règles de détection:")
+    print("[01] Creating detection rules:")
     for payload in lab_rules():
         created = es.create_rule(payload)
         print(f"     + {created['id'][:8]}… {created['name']}  (enabled={created.get('enabled')})")
-    print("\n[01] Setup terminé. Les règles tournent toutes les 1m sur now-15m.")
+    print("\n[01] Setup complete. Rules run every 1m over now-15m.")
     return 0
 
 

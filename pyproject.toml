@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "soc-triage-agent"
 version = "0.2.0"
-description = "Agent SOC de tri d'alertes Mistral avec lab Elastic, OpenCTI, GLPI et Slack."
+description = "Mistral SOC alert-triage agent with Elastic, OpenCTI, GLPI and Slack lab."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

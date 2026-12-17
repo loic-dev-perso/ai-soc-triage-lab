@@ -1,30 +1,30 @@
 #!/usr/bin/env bash
-if [ -z "${BASH_VERSION:-}" ]; then echo "Ce script nécessite bash." >&2; exit 2; fi
+if [ -z "${BASH_VERSION:-}" ]; then echo "This script requires bash." >&2; exit 2; fi
 if ! command -v python3 >/dev/null 2>&1; then
-  echo "python3 est requis (y compris pour stop/status et le nom du projet Compose)." >&2
+  echo "python3 is required (including for stop/status and the Compose project name)." >&2
   exit 2
 fi
-# Fonctions partagées par les scripts du dépôt. À sourcer avec bash, ne pas exécuter.
+# Functions shared by the repository scripts. Source with bash; do not execute.
 
 SOC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-# Isole les conteneurs/volumes/réseaux de chaque installation, y compris lorsque
-# plusieurs clones existent sur la même machine. Surcharge possible si besoin.
+# Isolates the containers/volumes/networks of each installation, including when
+# several clones exist on the same machine. Can be overridden if needed.
 if [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
   _project_hash=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:10])' "$SOC_ROOT")
   export COMPOSE_PROJECT_NAME="soc-triage-${_project_hash}"
   unset _project_hash
 fi
 
-# Parse un fichier .env sans l'exécuter comme du code shell. Les couples sont
-# transmis par NUL pour préserver espaces et caractères spéciaux littéralement.
+# Parses a .env file without executing it as shell code. The pairs are
+# passed via NUL to preserve spaces and special characters literally.
 load_env_file() {
   local file="$1" _env_key _env_value _env_tmp
   [ -f "$file" ] || return 0
   _env_tmp=$(mktemp) || return 1
   chmod 600 "$_env_tmp"
   if ! python3 "$SOC_ROOT/scripts/env_parser.py" "$file" >"$_env_tmp"; then
-    echo "[env] ERREUR: impossible de parser $file (fichier UTF-8 lisible attendu)." >&2
+    echo "[env] ERROR: cannot parse $file (expected a readable UTF-8 file)." >&2
     rm -f "$_env_tmp"
     return 1
   fi
@@ -71,8 +71,8 @@ with socket.socket() as sock:
 PY
 }
 
-# Autorise un port déjà utilisé par CE projet (ré-run idempotent), refuse tout
-# conflit avec une autre installation avant que Compose ne modifie quoi que ce soit.
+# Allows a port already used by THIS project (idempotent re-run), refuses any
+# conflict with another installation before Compose changes anything.
 check_port_available() {
   local port="$1" label="$2"
   if ! port_is_listening "$port"; then
@@ -82,11 +82,11 @@ check_port_available() {
   project_ports=$(docker ps --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
     --format '{{.Ports}}' 2>/dev/null || true)
   if grep -q ":${port}-" <<<"$project_ports"; then
-    echo "[compose] Port $port déjà utilisé par ce projet ($label), réutilisation."
+    echo "[compose] Port $port already used by this project ($label), reusing."
     return 0
   fi
-  echo "[compose] ERREUR: le port $port ($label) est déjà utilisé par une autre installation ou un autre processus." >&2
-  echo "Changez ${label}_PORT dans lab/.env.lab ou arrêtez l'autre stack avant de continuer." >&2
+  echo "[compose] ERROR: port $port ($label) is already used by another installation or another process." >&2
+  echo "Change ${label}_PORT in lab/.env.lab or stop the other stack before continuing." >&2
   return 1
 }
 

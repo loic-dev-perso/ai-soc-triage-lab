@@ -1,10 +1,10 @@
-"""Sources externes de l'agent : OpenCTI (CTI) et GLPI (CMDB).
+"""External sources for the agent: OpenCTI (CTI) and GLPI (CMDB).
 
-En production on-premise, ces deux appels passent par les API internes de l'organisation
-(OpenCTI GraphQL, GLPI REST) — exactement ce que fait ce module, branche sur le lab local.
+In on-premise production, these two calls go through the organization's internal APIs
+(OpenCTI GraphQL, GLPI REST) — exactly what this module does, plugged into the local lab.
 
-Si les variables d'environnement ne sont pas renseignees, les outils sont DESACTIVES
-(tool_definitions() renvoie une liste vide) : l'agent retombe sur la base locale seule.
+If the environment variables are not set, the tools are DISABLED
+(tool_definitions() returns an empty list): the agent falls back to the local database only.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ _EXPOSE_RE = re.compile(r"EXPOSE_INTERNET=(oui|non)", re.I)
 
 @dataclass
 class ExternalSources:
-    """Clients OpenCTI (GraphQL) + GLPI (REST) exposés comme outils du modele."""
+    """OpenCTI (GraphQL) + GLPI (REST) clients exposed as model tools."""
 
     opencti_url: str | None = None
     opencti_token: str | None = None
@@ -68,13 +68,13 @@ class ExternalSources:
         r.raise_for_status()
         payload = r.json()
         if payload.get("errors"):
-            return {"erreur": payload["errors"][0].get("message", "erreur GraphQL")}
+            return {"erreur": payload["errors"][0].get("message", "GraphQL error")}
         return payload.get("data", {})
 
     def lookup_opencti(self, type_indicateur: str, valeur: str) -> dict:
-        """Cherche un IOC dans OpenCTI (indicators + observables)."""
+        """Looks up an IOC in OpenCTI (indicators + observables)."""
         if not self.opencti_enabled:
-            return {"trouve": False, "raison": "OpenCTI non configure (OPENCTI_URL/OPENCTI_ADMIN_TOKEN)"}
+            return {"trouve": False, "raison": "OpenCTI not configured (OPENCTI_URL/OPENCTI_ADMIN_TOKEN)"}
         valeur = str(valeur).strip()
         type_indicateur = str(type_indicateur).strip().lower()
         obs_type = _TYPE_OBS.get(type_indicateur)
@@ -85,7 +85,7 @@ class ExternalSources:
         try:
             data = self._gq(q, {"s": valeur, "t": [obs_type] if obs_type else []})
         except Exception as e:
-            return {"trouve": False, "valeur": valeur, "erreur": f"OpenCTI indisponible: {e}"}
+            return {"trouve": False, "valeur": valeur, "erreur": f"OpenCTI unavailable: {e}"}
         if "erreur" in data:
             return {"trouve": False, "valeur": valeur, "erreur": data["erreur"]}
         inds = [
@@ -119,9 +119,9 @@ class ExternalSources:
         return r.json()["session_token"]
 
     def lookup_cmdb_asset(self, nom: str) -> dict:
-        """Cherche un actif (poste/serveur) dans GLPI et renvoie criticité, propriétaire, exposition."""
+        """Looks up an asset (workstation/server) in GLPI and returns criticality, owner, exposure."""
         if not self.glpi_enabled:
-            return {"trouve": False, "raison": "GLPI non configure (GLPI_URL/GLPI_USER/GLPI_PASSWORD)"}
+            return {"trouve": False, "raison": "GLPI not configured (GLPI_URL/GLPI_USER/GLPI_PASSWORD)"}
         nom = str(nom).strip()
         try:
             token = self._glpi_session()
@@ -137,7 +137,7 @@ class ExternalSources:
             r.raise_for_status()
             rows = r.json()
             if not rows:
-                # recherche partielle si nom exact introuvable
+                # partial search if exact name not found
                 r = requests.get(
                     f"{self.glpi_url}/apirest.php/Computer",
                     headers=h, timeout=self.timeout,
@@ -149,7 +149,7 @@ class ExternalSources:
                 r.raise_for_status()
                 rows = r.json()
             if not rows:
-                return {"trouve": False, "nom": nom, "raison": "actif absent de la CMDB GLPI"}
+                return {"trouve": False, "nom": nom, "raison": "asset absent from the GLPI CMDB"}
             asset = rows[0]
             asset_id = asset["id"]
             r = requests.get(f"{self.glpi_url}/apirest.php/Computer/{asset_id}",
@@ -164,7 +164,7 @@ class ExternalSources:
                 "source": "glpi-cmdb",
                 "id": asset_id,
                 "nom": full.get("name"),
-                "criticite": full.get("states_id"),          # ex: "P1 - Critique" (avec expand_dropdowns)
+                "criticite": full.get("states_id"),          # e.g. "P1 - Critique" (with expand_dropdowns)
                 "lieu": full.get("locations_id"),
                 "proprietaire": full.get("users_id"),
                 "ip": ip.group(1) if ip else None,
@@ -173,9 +173,9 @@ class ExternalSources:
                 "serial": full.get("serial"),
             }
         except Exception as e:
-            return {"trouve": False, "nom": nom, "erreur": f"GLPI indisponible: {e}"}
+            return {"trouve": False, "nom": nom, "erreur": f"GLPI unavailable: {e}"}
 
-    # ------------------------------------------------------------- outils pour le modele
+    # ------------------------------------------------------------- tools for the model
 
     def tool_definitions(self) -> list[dict]:
         defs: list[dict] = []
@@ -185,16 +185,16 @@ class ExternalSources:
                 "function": {
                     "name": "lookup_opencti",
                     "description": (
-                        "Interroge la plateforme OpenCTI (threat intelligence d'entreprise): cherche un IOC "
-                        "(ip, domaine, hash_sha256, hash_md5, url, email) parmi les indicateurs et observables. "
-                        "Renvoie la reputation (score OpenCTI, labels). A APPELER pour chaque IOC de l'alerte, "
-                        "EN PLUS de la base locale lookup_ioc."
+                        "Queries the OpenCTI platform (corporate threat intelligence): looks up an IOC "
+                        "(ip, domaine, hash_sha256, hash_md5, url, email) among indicators and observables. "
+                        "Returns the reputation (OpenCTI score, labels). MUST BE CALLED for each IOC of the alert, "
+                        "IN ADDITION to the local lookup_ioc database."
                     ),
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "type_indicateur": {"type": "string", "enum": ["ip", "domaine", "hash_sha256", "hash_md5", "url", "email"]},
-                            "valeur": {"type": "string", "description": "Valeur exacte de l'IOC (IP, domaine, hash...)."},
+                            "valeur": {"type": "string", "description": "Exact value of the IOC (IP, domain, hash...)."},
                         },
                         "required": ["type_indicateur", "valeur"],
                     },
@@ -206,15 +206,15 @@ class ExternalSources:
                 "function": {
                     "name": "lookup_cmdb_asset",
                     "description": (
-                        "Interroge la CMDB GLPI: renvoie la criticité (P1/P2/P3), le propriétaire, le lieu, "
-                        "l'IP et si l'actif est exposé sur Internet (EXPOSE_INTERNET). A APPELER pour le host "
-                        "concerné par l'alerte (champ host / host.name / source.hostname...) pour pondérer "
-                        "la priorite: asset critique ou exposé Internet + IOC malveillant => P1."
+                        "Queries the GLPI CMDB: returns the criticality (P1/P2/P3), the owner, the location, "
+                        "the IP and whether the asset is exposed on the Internet (EXPOSE_INTERNET). MUST BE CALLED for the host "
+                        "concerned by the alert (host field / host.name / source.hostname...) to weight "
+                        "the priority: critical asset or Internet-exposed + malicious IOC => P1."
                     ),
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "nom": {"type": "string", "description": "Nom exact de l'actif (ex: SRV-DC-01, WS-DEV-07)."},
+                            "nom": {"type": "string", "description": "Exact name of the asset (e.g. SRV-DC-01, WS-DEV-07)."},
                         },
                         "required": ["nom"],
                     },
@@ -227,4 +227,4 @@ class ExternalSources:
             return self.lookup_opencti(arguments.get("type_indicateur", ""), arguments.get("valeur", ""))
         if nom == "lookup_cmdb_asset":
             return self.lookup_cmdb_asset(arguments.get("nom", ""))
-        return {"erreur": f"outil inconnu: {nom}"}
+        return {"erreur": f"unknown tool: {nom}"}

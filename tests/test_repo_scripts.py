@@ -1,4 +1,4 @@
-"""Tests rapides du packaging et des scripts, sans Docker ni réseau."""
+"""Quick tests of the packaging and the scripts, without Docker or network."""
 from __future__ import annotations
 
 import os
@@ -52,7 +52,7 @@ def test_generation_env_idempotente_et_privee(tmp_path: Path):
     for key in ("ELASTIC_PASSWORD", "OPENCTI_ADMIN_TOKEN", "GLPI_ADMIN_PASSWORD", "GLPI_PORT"):
         assert f"{key}=" in initial
 
-    # Une clé requise mais vide est régénérée au lieu de provoquer une erreur Compose.
+    # A required but empty key is regenerated instead of causing a Compose error.
     emptied = "\n".join(
         "ELASTIC_PASSWORD=" if line.startswith("ELASTIC_PASSWORD=") else line
         for line in initial.splitlines()
@@ -72,7 +72,7 @@ def test_bootstrap_hors_clone_exige_lurl_du_depot(tmp_path: Path):
     env.pop("SOC_TRIAGE_REPO", None)
     result = run("bash", str(script), cwd=tmp_path, env=env)
     assert result.returncode == 2
-    assert "SOC_TRIAGE_REPO est requis" in result.stderr
+    assert "SOC_TRIAGE_REPO is required" in result.stderr
 
 
 def test_compose_epingle_les_images_et_evite_les_noms_en_dur():
@@ -132,7 +132,7 @@ def test_load_env_refuse_un_fichier_non_utf8(tmp_path: Path):
         "_", str(scripts / "common.sh"),
     )
     assert result.returncode != 0
-    assert "impossible de parser" in result.stderr
+    assert "cannot parse" in result.stderr
     assert "SAFE=avant" not in result.stdout
     assert "APRES=ne-doit-pas-etre-charge" not in result.stdout
 
@@ -141,11 +141,11 @@ def test_controle_port_distingue_conflit_et_rerun():
     common = str(ROOT / "scripts" / "common.sh")
     conflit = run("bash", "-c", '. "$1"; port_is_listening() { return 0; }; docker() { return 0; }; check_port_available 9200 ES', "_", common)
     assert conflit.returncode != 0
-    assert "autre installation" in conflit.stderr
+    assert "another installation" in conflit.stderr
 
     rerun = run("bash", "-c", '. "$1"; port_is_listening() { return 0; }; docker() { printf "127.0.0.1:9200->9200/tcp\\n"; }; check_port_available 9200 ES', "_", common)
     assert rerun.returncode == 0, rerun.stderr
-    assert "réutilisation" in rerun.stdout
+    assert "reusing" in rerun.stdout
 
 
 def test_agent_start_check_stop_avec_processus_factice(tmp_path: Path):
@@ -159,7 +159,7 @@ def test_agent_start_check_stop_avec_processus_factice(tmp_path: Path):
     lab_scripts = tmp_path / "lab" / "scripts"
     lab_scripts.mkdir(parents=True)
     (lab_scripts / "03_triage_loop.py").write_text(
-        'import time\nprint("[03] Agent: factice", flush=True)\ntime.sleep(60)\n', encoding="utf-8"
+        'import time\nprint("[03] Agent: fake", flush=True)\ntime.sleep(60)\n', encoding="utf-8"
     )
     package = tmp_path / "lab" / "soc_triage_lab"
     package.mkdir()
@@ -171,7 +171,7 @@ def test_agent_start_check_stop_avec_processus_factice(tmp_path: Path):
     try:
         started = run("bash", str(agent), "start", cwd=tmp_path)
         assert started.returncode == 0, started.stderr + started.stdout
-        assert "actif et prêt" in started.stdout
+        assert "active and ready" in started.stdout
         checked = run("bash", str(agent), "check", cwd=tmp_path)
         assert checked.returncode == 0, checked.stderr + checked.stdout
         pid = int((tmp_path / "lab" / "state" / "triage.pid").read_text())
@@ -179,7 +179,7 @@ def test_agent_start_check_stop_avec_processus_factice(tmp_path: Path):
     finally:
         run("bash", str(agent), "stop", cwd=tmp_path)
     stopped = run("bash", str(agent), "status", cwd=tmp_path)
-    assert "triage : arrêté" in stopped.stdout
+    assert "triage: stopped" in stopped.stdout
     assert not (tmp_path / "lab" / "state" / "triage.pid").exists()
 
 
@@ -204,7 +204,7 @@ def test_agent_stop_secours_utilise_des_comparaisons_litterales(tmp_path: Path):
     try:
         time.sleep(0.2)
         assert process.poll() is None
-        # Aucun pidfile : seul le fallback par énumération ps peut arrêter ce processus.
+        # No pidfile: only the ps-enumeration fallback can stop this process.
         result = run("bash", str(scripts / "agent.sh"), "stop", cwd=root)
         assert result.returncode == 0, result.stderr
         process.wait(timeout=5)
@@ -234,7 +234,7 @@ def test_kibana_readiness_attend_dix_minutes_et_diagnostique_le_http():
     assert 'last_state=$(python3 -c' in script
     assert 'overall.get("level", overall.get("state", ""))' in script
     assert '[ "$last_http_code" = "200" ] && [ "$last_state" = "available" ]' in script
-    assert "dernier HTTP ${last_http_code:-000}" in script
+    assert "last HTTP ${last_http_code:-000}" in script
     assert not re.search(r"curl[^\n]*\|[^\n]*python3", script)
 
 
@@ -269,4 +269,4 @@ def test_aucun_secret_reel_dans_les_sources():
             continue
         if any(pattern.search(text) for pattern in patterns):
             findings.append(str(path.relative_to(ROOT)))
-    assert not findings, f"Secrets potentiels: {findings}"
+    assert not findings, f"Potential secrets: {findings}"

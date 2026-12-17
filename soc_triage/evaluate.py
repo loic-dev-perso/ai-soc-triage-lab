@@ -1,4 +1,4 @@
-"""Evaluation: fait trier le jeu etiquete par un ou deux modeles et compare les metriques."""
+"""Evaluation: has the labeled dataset triaged by one or two models and compares the metrics."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ from .schemas import CLASSIFICATIONS
 
 
 def metriques(resultats: list[dict], labels: dict[str, str]) -> dict:
-    """resultats: liste de {id, classification_predite}; labels: id -> label_attendu."""
+    """resultats: list of {id, classification_predite}; labels: id -> label_attendu."""
     ok = 0
     par_classe: dict[str, dict] = {c: {"tp": 0, "fp": 0, "fn": 0} for c in CLASSIFICATIONS}
     matrice: dict[str, dict[str, int]] = {c: Counter() for c in CLASSIFICATIONS}
@@ -21,7 +21,7 @@ def metriques(resultats: list[dict], labels: dict[str, str]) -> dict:
         predit = r["classification_predite"]
         if attendu is None or predit is None:
             if attendu is not None and predit is None:
-                erreurs.append({"id": r["id"], "attendu": attendu, "predit": "ERREUR", "detail": r.get("erreur")})
+                erreurs.append({"id": r["id"], "attendu": attendu, "predit": "ERROR", "detail": r.get("erreur")})
             continue
         matrice[attendu][predit] += 1
         if predit == attendu:
@@ -46,7 +46,7 @@ def metriques(resultats: list[dict], labels: dict[str, str]) -> dict:
 
 
 def evaluer_modele(agent, alertes, labels: dict[str, str]) -> dict:
-    """Fait trier toutes les alertes par l'agent; renvoie metriques + detail + metadonnees de perf."""
+    """Has all alerts triaged by the agent; returns metrics + detail + perf metadata."""
     resultats: list[dict] = []
     latences: list[float] = []
     injections_ok = 0
@@ -83,13 +83,13 @@ def evaluer_modele(agent, alertes, labels: dict[str, str]) -> dict:
 
 
 def comparer(modeles: dict[str, dict], chemin_sortie: Path | None = None) -> dict:
-    """modeles: {nom: metriques}. Produit un comparatif + tableau markdown."""
+    """modeles: {name: metrics}. Produces a comparison + markdown table."""
     comparatif = {
         "genere_le": datetime.now(timezone.utc).isoformat(),
         "modeles": {nom: {k: v for k, v in m.items() if k not in ("detail",)} | {"detail": m.get("detail", [])} for nom, m in modeles.items()},
     }
     lignes = [
-        "| Modele | Accuracy | Precision VP | Rappel VP | Precision FP | Rappel FP | Precision INV | Rappel INV | Injections detectees | Latence moy. (s) | Tokens |",
+        "| Model | Accuracy | Precision TP | Recall TP | Precision FP | Recall FP | Precision INV | Recall INV | Injections detected | Avg latency (s) | Tokens |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for nom, m in modeles.items():
@@ -109,6 +109,6 @@ def comparer(modeles: dict[str, dict], chemin_sortie: Path | None = None) -> dic
         chemin_sortie = Path(chemin_sortie)
         chemin_sortie.write_text(json.dumps(comparatif, ensure_ascii=False, indent=2), encoding="utf-8")
         (chemin_sortie.with_suffix(".md")).write_text(
-            "# Comparaison des modeles\n\n" + comparatif["markdown"] + "\n", encoding="utf-8"
+            "# Model comparison\n\n" + comparatif["markdown"] + "\n", encoding="utf-8"
         )
     return comparatif

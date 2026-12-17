@@ -1,4 +1,4 @@
-"""Tests des améliorations: notes d'alerte (PATCH /api/note) et assignation (signals/assignees)."""
+"""Tests for the improvements: alert notes (PATCH /api/note) and assignment (signals/assignees)."""
 import sys
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from soc_triage_lab.elastic import ElasticClient
 class _Fake(ElasticClient):
     def __init__(self):
         self.calls = []
-        # ne pas toucher au réseau
+        # do not touch the network
 
     def kibana_req(self, method, path, body=None, params=None, version=None):
         self.calls.append((method, path, body, params, version))
@@ -62,7 +62,7 @@ def test_get_alert_assignees():
 
 
 def test_take_ownership_assigne_le_user_slack():
-    """Le handler 'Prendre en charge' doit passer in-progress + assigner l'alerte au user Slack."""
+    """The 'take_ownership' handler must set in-progress + assign the alert to the Slack user."""
     from soc_triage_lab.slack_app import handle_action
     from soc_triage_lab.slack_client import SlackPoster
 

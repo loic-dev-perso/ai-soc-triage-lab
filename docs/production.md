@@ -1,45 +1,45 @@
-# Passage en production (on-premise)
+# Moving to production (on-premise)
 
-Ce document distingue **ce que le lab démontre** de **ce qu'il faudrait construire** pour un déploiement de production on-premise. Rien de la section « production » n'est implémenté dans ce dépôt : c'est une feuille de route, pas de la documentation de fonctionnalités existantes.
+This document distinguishes **what the lab demonstrates** from **what would need to be built** for an on-premise production deployment. Nothing in the “production” section is implemented in this repository: it is a roadmap, not documentation of existing features.
 
-Principe directeur : le lab prouve la **chaîne de tri bornée** (détection → enrichissement → décision JSON strict → proposition → validation humaine). La production ajoute les garanties d'exploitation : confidentialité, intégrité, disponibilité, auditabilité.
+Guiding principle: the lab proves the **bounded triage chain** (detection → enrichment → strict JSON decision → proposal → human validation). Production adds operational guarantees: confidentiality, integrity, availability, auditability.
 
-## Tableau lab → production
+## Lab → production comparison
 
-| Domaine | Lab (état actuel) | Production on-premise (à construire) |
+| Domain | Lab (current state) | On-premise production (to be built) |
 |---|---|---|
-| **TLS / chiffrement** | TLS désactivé sur Elasticsearch et entre conteneurs ; HTTP simple sur 127.0.0.1 | TLS partout (ES, Kibana, OpenCTI, GLPI, RabbitMQ), certificats internes (PKI d'entreprise), mTLS entre services, HSTS sur les UI |
-| **Secrets** | fichiers `.env` / `.env.lab` / `.env.slack` en clair, chmod 600, générés localement | **secrets manager** (Vault, ou équivalent) avec rotation automatisée, injection au runtime, jamais de secret sur disque en clair ; rotation des tokens Mistral/Slack planifiée |
-| **RBAC / identités** | compte `elastic` superutilisateur dans les scripts, rôle `lab_kibana` très large, admin OpenCTI unique, client API GLPI sans restriction | rôles **least privilege** dédiés par service et par usage (lecture alertes, écriture statut, notes), SSO/LDAP/SAML, comptes de service nominatifs, revue périodique des habilitations, journalisation des accès admin |
-| **Feeds CTI** | base locale fictive `data/threat_intel/*.json` + seed OpenCTI manuel | connecteurs **réels** : feeds STIX/TAXII, MISP, OpenCTI d'entreprise, ThreatFox/etc., synchronisation planifiée, scoring et durées de vie (TLP, valid_until), remplacement du sous-ensemble MITRE local simplifié par le bundle STIX officiel |
-| **CMDB** | GLPI seedé avec 10 actifs fictifs ; IP et `EXPOSE_INTERNET` parsés **dans le commentaire** de l'actif | CMDB réelle de l'organisation, champs **normalisés** (pas de parsing de texte libre), synchronisation continue, criticité métier validée par les propriétaires d'actifs |
-| **EDR / actions à effet** | `edr_stub.isolate_host()` appelé avec `dry_run=True` forcé = **simulation systématique** dans le lab ; bouton Slack « Isoler » sans effet réel | connecteur EDR réel (CrowdStrike/SentinelOne/Defender…) derrière une **file d'approbation humaine** (double validation pour toute action destructive), journal d'audit immutable, possibilité de rollback |
-| **File d'attente / fiabilité** | polling toutes les 15 s + dédup dans `lab/state/state.json` (fichier local) | **file durable** (Kafka/RabbitMQ) entre détection et tri, consumer idempotent, retry avec backoff, dead-letter queue, reprise sur incident sans perte ni doublon |
-| **Observabilité** | logs fichiers `lab/state/*.log`, `bash scripts/compose.sh logs` | metrics + traces centralisés (OpenTelemetry/Prometheus/Grafana), alerting **sur l'agent lui-même** (latence, taux d'erreur, dérive de classification, coût tokens), tableaux de bord d'exploitation |
-| **Haute disponibilité** | Elasticsearch single-node, `docker compose` sur une machine, pas de reprise | cluster ES multi-nœuds, Kibana/OpenCTI/GLPI répliqués derrière reverse proxy, bases sauvegardées et testées (restore drills), PRA |
-| **Revue humaine** | boutons Slack + gate `--apply-actions` ; `validation_humaine_requise` forcée | workflow de validation **formel** (rôles analyste/lead, principe des 4 yeux pour les actions à effet), traçabilité qui a validé quoi et quand, mesures de qualité du tri (précision/rappel suivis dans le temps, revue des erreurs) |
-| **Modèle / confidentialité** | API Mistral cloud (`https://api.mistral.ai`), données fictives | passerelle interne via `MISTRAL_BASE_URL` (le code le permet déjà), ou modèle hébergé on-premise ; politique de données : minimisation, pseudonymisation des alertes avant envoi, contrat de non-rétention |
-| **Réseau** | tout bindé 127.0.0.1, ports par défaut | segmentation (VLAN SOC), filtrage east-west, allowlist de sorties pour l'agent, pas d'exposition directe des UI |
-| **Données** | événements/actifs fictifs ; certains IOC publics cités comme données de test, jamais contactés | données réelles classifiées ; respecter le RGPD et les politiques internes sur les logs de sécurité |
+| **TLS / encryption** | TLS disabled on Elasticsearch and between containers; plain HTTP on 127.0.0.1 | TLS everywhere (ES, Kibana, OpenCTI, GLPI, RabbitMQ), internal certificates (corporate PKI), mTLS between services, HSTS on UIs |
+| **Secrets** | `.env` / `.env.lab` / `.env.slack` files in plaintext, chmod 600, generated locally | **secrets manager** (Vault or equivalent) with automated rotation, runtime injection, and no plaintext secrets on disk; scheduled Mistral/Slack token rotation |
+| **RBAC / identities** | `elastic` superuser account in scripts, overly broad `lab_kibana` role, single OpenCTI admin, unrestricted GLPI API client | dedicated **least-privilege** roles per service and use case (alert reading, status writing, notes), SSO/LDAP/SAML, named service accounts, periodic access reviews, admin access logging |
+| **CTI feeds** | fictitious local database `data/threat_intel/*.json` + manual OpenCTI seeding | **real** connectors: STIX/TAXII feeds, MISP, corporate OpenCTI, ThreatFox/etc., scheduled synchronization, scoring and lifetimes (TLP, valid_until), replacement of the simplified local MITRE subset with the official STIX bundle |
+| **CMDB** | GLPI seeded with 10 fictitious assets; IP and `EXPOSE_INTERNET` parsed **from the asset comment** | organization's real CMDB, **normalized** fields (no free-text parsing), continuous synchronization, business criticality validated by asset owners |
+| **EDR / actions with side effects** | `edr_stub.isolate_host()` called with forced `dry_run=True` = **always simulated** in the lab; Slack “Isolate” button with no real effect | real EDR connector (CrowdStrike/SentinelOne/Defender…) behind a **human approval queue** (dual validation for any destructive action), immutable audit log, rollback capability |
+| **Queue / reliability** | polling every 15 s + deduplication in `lab/state/state.json` (local file) | **durable queue** (Kafka/RabbitMQ) between detection and triage, idempotent consumer, retry with backoff, dead-letter queue, incident recovery without loss or duplicates |
+| **Observability** | log files `lab/state/*.log`, `bash scripts/compose.sh logs` | centralized metrics + traces (OpenTelemetry/Prometheus/Grafana), alerting **on the agent itself** (latency, error rate, classification drift, token cost), operational dashboards |
+| **High availability** | single-node Elasticsearch, `docker compose` on one machine, no failover | multi-node ES cluster, replicated Kibana/OpenCTI/GLPI behind a reverse proxy, backed-up and tested databases (restore drills), disaster recovery plan |
+| **Human review** | Slack buttons + `--apply-actions` gate; forced `validation_humaine_requise` | **formal** validation workflow (analyst/lead roles, 4-eyes principle for actions with side effects), traceability of who approved what and when, triage quality metrics (precision/recall tracked over time, error review) |
+| **Model / confidentiality** | Mistral cloud API (`https://api.mistral.ai`), fictitious data | internal gateway via `MISTRAL_BASE_URL` (the code already supports this), or an on-premise hosted model; data policy: minimization, alert pseudonymization before sending, non-retention agreement |
+| **Network** | everything bound to 127.0.0.1, default ports | segmentation (SOC VLAN), east-west filtering, egress allowlist for the agent, no direct UI exposure |
+| **Data** | fictitious events/assets; some public IOCs cited as test data, never contacted | classified real data; comply with GDPR and internal policies on security logs |
 
-## Ce qui est réutilisable tel quel
+## What can be reused as is
 
-- le **contrat de sortie** `TriageDecision` et les garde-fous (`soc_triage/guardrails.py`, `schemas.py`) : schéma strict, denylist d'actions, gate humain — à conserver et à étendre (ex. politique de priorité propre à l'organisation) ;
-- les **outils** `lookup_ioc` / `lookup_mitre` / `lookup_opencti` / `lookup_cmdb_asset` : leurs signatures sont stables, seule l'implémentation derrière change (feeds réels, CMDB réelle) ;
-- la **boucle de décision** : enrichir → décider en JSON strict → proposer → faire valider ;
-- les **tests** comme filet de non-régression (à compléter par des tests d'intégration sur la stack de production).
+- the **output contract** `TriageDecision` and guardrails (`soc_triage/guardrails.py`, `schemas.py`): strict schema, action denylist, human gate — to be preserved and extended (e.g., organization-specific priority policy);
+- the **tools** `lookup_ioc` / `lookup_mitre` / `lookup_opencti` / `lookup_cmdb_asset`: their signatures are stable; only the underlying implementation changes (real feeds, real CMDB);
+- the **decision loop**: enrich → decide with strict JSON → propose → obtain validation;
+- the **tests** as a regression safety net (to be supplemented with integration tests on the production stack).
 
-## Ce qui ne doit pas être repris tel quel
+## What must not be reused as is
 
-- les secrets en fichiers locaux et les comptes superutilisateur dans les scripts ;
-- le parsing du commentaire GLPI pour `EXPOSE_INTERNET` ;
-- le stub EDR branché directement sur un EDR de production sans gate d'approbation ;
-- l'envoi de contenu d'alertes réelles à une API cloud sans revue juridique et technique ;
-- l'absence de file durable, d'observabilité et de HA.
+- secrets in local files and superuser accounts in scripts;
+- parsing the GLPI comment for `EXPOSE_INTERNET`;
+- the EDR stub connected directly to a production EDR without an approval gate;
+- sending real alert content to a cloud API without legal and technical review;
+- the absence of a durable queue, observability, and HA.
 
-## Démarche recommandée
+## Recommended approach
 
-1. **Pilote en lecture seule** : brancher l'agent sur des alertes réelles **sans aucune action à effet** (statuts/note/Slack uniquement), mesurer précision/rappel et détection d'injection sur un jeu étiqueté maison (méthode de [evaluation.md](evaluation.md)).
-2. **Durcir la plateforme** : TLS, secrets manager, RBAC, journalisation — avant toute donnée réelle.
-3. **Ajouter les actions à effet une par une**, chacune derrière approbation humaine et audit, en commençant par les moins risquées.
-4. **Industrialiser** : file durable, observabilité, HA, PRA, et revue humaine formelle documentée.
+1. **Read-only pilot**: connect the agent to real alerts **without any actions with side effects** (statuses, notes, and Slack messages only), measure precision/recall and injection detection on an in-house labeled dataset (method in [evaluation.md](evaluation.md)).
+2. **Harden the platform**: TLS, secrets manager, RBAC, logging — before any real data.
+3. **Add actions with side effects one by one**, each behind human approval and auditing, starting with the least risky.
+4. **Industrialize**: durable queue, observability, HA, disaster recovery, and documented formal human review.

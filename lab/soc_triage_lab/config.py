@@ -1,7 +1,7 @@
-"""Configuration du lab : Elastic, Kibana, OpenCTI, GLPI et Slack.
+"""Lab configuration: Elastic, Kibana, OpenCTI, GLPI and Slack.
 
-Les secrets sont lus dans l'environnement ou dans les fichiers gitignorés
-`lab/.env.lab` et `lab/.env.slack`. Ils ne sont jamais écrits dans le dépôt.
+Secrets are read from the environment or from the gitignored files
+`lab/.env.lab` and `lab/.env.slack`. They are never written to the repository.
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ def _get(name: str, default: str = "") -> str:
 
 
 def _bool(value: str) -> bool:
+    # Accepts the French "oui" as well: existing lab/.env.lab files may use it.
     return value.strip().lower() in {"1", "true", "yes", "oui"}
 
 
@@ -60,7 +61,7 @@ GLPI_PASSWORD = os.environ.get("GLPI_PASSWORD") or _get("GLPI_ADMIN_PASSWORD", "
 
 
 def export_cti_env() -> None:
-    """Exporte la configuration CTI/CMDB pour `soc_triage.cti.ExternalSources`."""
+    """Exports the CTI/CMDB configuration for `soc_triage.cti.ExternalSources`."""
     os.environ.setdefault("OPENCTI_URL", OPENCTI_URL)
     os.environ.setdefault("OPENCTI_ADMIN_TOKEN", OPENCTI_ADMIN_TOKEN)
     os.environ.setdefault("GLPI_URL", GLPI_URL)

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Seed de la CTI (OpenCTI) et de la CMDB (GLPI) du lab.
+"""Seeds the lab's CTI (OpenCTI) and CMDB (GLPI).
 
-- GLPI  : états de criticité (P1/P2/P3), lieux, utilisateurs propriétaires, actifs
-          (Computers) avec IP + EXPOSE_INTERNET en commentaire. Idempotent.
-- OpenCTI : crée les indicateurs et observables d'IOC fictifs (IP, domaines, hash)
-          via l'API GraphQL, depuis data/threat_intel/iocs.json. Idempotent.
+- GLPI  : criticality states (P1/P2/P3), locations, owner users, assets
+          (Computers) with IP + EXPOSE_INTERNET in the comment. Idempotent.
+- OpenCTI : creates the indicators and observables of fictional IOCs (IP, domains, hash)
+          via the GraphQL API, from data/threat_intel/iocs.json. Idempotent.
 
-Usage depuis la racine du dépôt :
+Usage from the repo root:
   uv run python lab/scripts/06_seed_cti_cmdb.py
-Prérequis : lab/scripts/05_start_cti_cmdb.sh (OpenCTI + GLPI démarrés).
+Prerequisites: lab/scripts/05_start_cti_cmdb.sh (OpenCTI + GLPI started).
 """
 from __future__ import annotations
 
@@ -33,18 +33,22 @@ GLPI_USER = config.GLPI_USER
 GLPI_PASSWORD = config.GLPI_PASSWORD
 
 # ---------------------------------------------------------------- CMDB (GLPI)
+# NOTE: the "oui"/"non" expose literals and the "IP=" / "EXPOSE_INTERNET=" comment
+# format below are parsed by soc_triage/cti.py (_IP_COMMENT_RE / _EXPOSE_RE) —
+# do NOT translate them. Same for the CRITICITES state names, which are CMDB
+# enum values referenced by soc_triage/cti.py, docs and tests.
 ASSETS = [
-    # name, ip, criticité (state), lieu, propriétaire, exposé Internet, commentaire
-    ("SRV-DC-01",     "10.10.0.10",  "P1 - Critique", "DC-Paris",   "it.admin",    "non", "Contrôleur de domaine AD. Backups chiffrés sur SRV-BACKUP-01."),
-    ("SRV-DB-01",     "10.10.0.20",  "P1 - Critique", "DC-Paris",   "it.admin",    "non", "Base de données RH et paie."),
-    ("SRV-APP-02",    "10.10.1.22",  "P2 - Elevé",    "DC-Paris",   "app.team",    "non", "Application métier interne (intranet RH)."),
-    ("SRV-BACKUP-01", "10.10.2.5",   "P2 - Elevé",    "DC-Paris",   "it.admin",    "non", "Serveur de sauvegarde (cible privilégiée des ransomwares)."),
-    ("BASTION-EXT",   "203.0.113.10", "P1 - Critique", "DMZ-Internet", "soc.analyst", "oui", "Bastion d'administration exposé sur Internet (SSH/HTTPS)."),
-    ("VPN-GW-01",     "203.0.113.20", "P1 - Critique", "DMZ-Internet", "it.admin",   "oui", "Passerelle VPN d'accès distant."),
-    ("WS-DEV-07",     "10.20.0.107", "P3 - Standard", "Bur-Paris",  "dev.jane",    "non", "Poste développeur."),
-    ("WS-RH-021",     "10.20.0.121", "P3 - Standard", "Bur-Paris",  "rh.manager",  "non", "Poste RH (données sensibles paie)."),
-    ("WS-PORT-014",   "10.20.0.114", "P3 - Standard", "Bur-Paris",  "recrut.team", "non", "Poste recrutement."),
-    ("WS-LOG-003",    "10.20.0.103", "P3 - Standard", "Bur-Paris",  "soc.analyst", "non", "Poste analyste SOC."),
+    # name, ip, criticality (state), location, owner, internet-exposed, comment
+    ("SRV-DC-01",     "10.10.0.10",  "P1 - Critique", "DC-Paris",   "it.admin",    "non", "AD domain controller. Encrypted backups on SRV-BACKUP-01."),
+    ("SRV-DB-01",     "10.10.0.20",  "P1 - Critique", "DC-Paris",   "it.admin",    "non", "HR and payroll database."),
+    ("SRV-APP-02",    "10.10.1.22",  "P2 - Elevé",    "DC-Paris",   "app.team",    "non", "Internal business application (HR intranet)."),
+    ("SRV-BACKUP-01", "10.10.2.5",   "P2 - Elevé",    "DC-Paris",   "it.admin",    "non", "Backup server (privileged ransomware target)."),
+    ("BASTION-EXT",   "203.0.113.10", "P1 - Critique", "DMZ-Internet", "soc.analyst", "oui", "Internet-facing administration bastion (SSH/HTTPS)."),
+    ("VPN-GW-01",     "203.0.113.20", "P1 - Critique", "DMZ-Internet", "it.admin",   "oui", "Remote access VPN gateway."),
+    ("WS-DEV-07",     "10.20.0.107", "P3 - Standard", "Bur-Paris",  "dev.jane",    "non", "Developer workstation."),
+    ("WS-RH-021",     "10.20.0.121", "P3 - Standard", "Bur-Paris",  "rh.manager",  "non", "HR workstation (sensitive payroll data)."),
+    ("WS-PORT-014",   "10.20.0.114", "P3 - Standard", "Bur-Paris",  "recrut.team", "non", "Recruitment workstation."),
+    ("WS-LOG-003",    "10.20.0.103", "P3 - Standard", "Bur-Paris",  "soc.analyst", "non", "SOC analyst workstation."),
 ]
 OWNERS = ["it.admin", "app.team", "soc.analyst", "dev.jane", "rh.manager", "recrut.team"]
 CRITICITES = ["P1 - Critique", "P2 - Elevé", "P3 - Standard"]
@@ -53,8 +57,8 @@ LIEUX = ["DC-Paris", "DMZ-Internet", "Bur-Paris"]
 
 class Glpi:
     def __init__(self):
-        # Essaie le mot de passe de .env.lab, sinon le défaut d'install glpi/glpi,
-        # puis bascule le mot de passe admin sur celui de .env.lab.
+        # Tries the password from .env.lab, otherwise the glpi/glpi install default,
+        # then switches the admin password to the one from .env.lab.
         last = None
         for pwd in dict.fromkeys([GLPI_PASSWORD, "glpi"]):
             try:
@@ -75,7 +79,7 @@ class Glpi:
                         json={"input": {
                             "password": GLPI_PASSWORD,
                             "password2": GLPI_PASSWORD,
-                            # GLPI 12 l'exige pour un changement sur son propre compte.
+                            # GLPI 12 requires it for a change on one's own account.
                             "current_password": pwd,
                         }},
                         timeout=15,
@@ -104,13 +108,13 @@ class Glpi:
         return int(r.json()["id"])
 
     def seed_cmdb(self):
-        states = {c: self.ensure("State", c, {"comment": f"Criticité {c.split(' ')[0]}"}) for c in CRITICITES}
+        states = {c: self.ensure("State", c, {"comment": f"Criticality {c.split(' ')[0]}"}) for c in CRITICITES}
         locations = {l: self.ensure("Location", l, {}) for l in LIEUX}
         users = {u: self.ensure("User", u, {"password": "Lab!" + uuid.uuid4().hex[:8], "profiles_id": 4}) for u in OWNERS}
         for name, ip, crit, lieu, owner, expose, comment in ASSETS:
             existing = self.list_all("Computer")
             if name in existing:
-                print(f"  [glpi] Computer {name} existe déjà (id={existing[name]})")
+                print(f"  [glpi] Computer {name} already exists (id={existing[name]})")
                 continue
             body = {"input": {
                 "name": name, "entities_id": 0,
@@ -119,8 +123,8 @@ class Glpi:
             }}
             r = requests.post(f"{GLPI_URL}/apirest.php/Computer", headers=self.h, json=body, timeout=15)
             r.raise_for_status()
-            print(f"  [glpi] Computer {name} créé (id={r.json()['id']}, criticité={crit}, exposé={expose})")
-        print(f"  [glpi] CMDB seedée: {len(ASSETS)} actifs, {len(CRITICITES)} états de criticité, {len(OWNERS)} propriétaires")
+            print(f"  [glpi] Computer {name} created (id={r.json()['id']}, criticality={crit}, exposed={expose})")
+        print(f"  [glpi] CMDB seeded: {len(ASSETS)} assets, {len(CRITICITES)} criticality states, {len(OWNERS)} owners")
 
 
 # ---------------------------------------------------------------- CTI (OpenCTI)
@@ -152,6 +156,7 @@ def add_indicator(value: str, stix_type: str, score: int, label: str, descriptio
 def seed_opencti():
     iocs = json.loads((ROOT / "data/threat_intel/iocs.json").read_text())
     n = 0
+    # NOTE: "malveillant" is a reputation value of data/threat_intel/iocs.json — do NOT translate.
     for ip, meta in iocs.get("ips", {}).items():
         if meta.get("reputation") != "malveillant":
             continue
@@ -163,31 +168,31 @@ def seed_opencti():
             continue
         add_indicator(dom, "DomainName", meta.get("confiance", 80), meta.get("type", "malicious"), meta.get("description", ""))
         n += 1
-        print(f"  [opencti] indicator domaine {dom} (score={meta.get('confiance')})")
+        print(f"  [opencti] indicator domain {dom} (score={meta.get('confiance')})")
     for h, meta in iocs.get("hashes_sha256", {}).items():
         if meta.get("reputation") != "malveillant":
             continue
         add_indicator(h, "StixFile", meta.get("confiance", 90), "malware", meta.get("description", ""))
         n += 1
         print(f"  [opencti] indicator hash {h[:12]}… (score={meta.get('confiance')})")
-    # Vérification : on retrouve bien un IOC
+    # Verification: an IOC is indeed found
     data = gq("query($s:String){ indicators(search:$s, first:5){ pageInfo{ globalCount } } stixCyberObservables(search:$s, first:5){ pageInfo{ globalCount } } }",
               {"s": "185.220.101.34"})
     ind = data["indicators"]["pageInfo"]["globalCount"]
     obs = data["stixCyberObservables"]["pageInfo"]["globalCount"]
-    print(f"  [opencti] {n} indicators créés; lookup 185.220.101.34 -> {ind} indicator(s), {obs} observable(s)")
+    print(f"  [opencti] {n} indicators created; lookup 185.220.101.34 -> {ind} indicator(s), {obs} observable(s)")
     return ind > 0
 
 
 def main():
-    print("[06] Seed CMDB GLPI...")
+    print("[06] Seeding GLPI CMDB...")
     glpi = Glpi()
     glpi.seed_cmdb()
-    print("[06] Seed CTI OpenCTI...")
+    print("[06] Seeding OpenCTI CTI...")
     ok = seed_opencti()
     if not ok:
         sys.exit(1)
-    print(f"[06] Terminé. OpenCTI: {OPENCTI_URL}  |  GLPI: {GLPI_URL}")
+    print(f"[06] Done. OpenCTI: {OPENCTI_URL}  |  GLPI: {GLPI_URL}")
 
 
 if __name__ == "__main__":

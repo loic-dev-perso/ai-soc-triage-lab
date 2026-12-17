@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Clean complet du lab pour rejouer la démo from scratch.
+"""Full clean of the lab to replay the demo from scratch.
 
-  - supprime les alertes 'lab' de .alerts-security-*
-  - supprime les index logs-lab-* et soc-triage-decisions
-  - reset le state local (state/state.json)
-  - option --rules: supprime aussi les règles 'lab' (recréées par 01_setup_elastic.py)
+  - deletes the 'lab' alerts from .alerts-security-*
+  - deletes the logs-lab-* and soc-triage-decisions indices
+  - resets the local state (state/state.json)
+  - --rules option: also deletes the 'lab' rules (recreated by 01_setup_elastic.py)
 
-Usage depuis la racine : uv run python lab/scripts/99_reset_demo.py [--rules]
-Puis rejouer: 02_attack_scenarios.py -> attendre ~1-2 min -> 03_triage_loop.py --once
+Usage from the root: uv run python lab/scripts/99_reset_demo.py [--rules]
+Then replay: 02_attack_scenarios.py -> wait ~1-2 min -> 03_triage_loop.py --once
 """
 from __future__ import annotations
 
@@ -25,23 +25,23 @@ from soc_triage_lab.elastic import ElasticClient
 
 def main() -> int:
     p = argparse.ArgumentParser()
-    p.add_argument("--rules", action="store_true", help="Supprimer aussi les règles 'lab'")
+    p.add_argument("--rules", action="store_true", help="Also delete the 'lab' rules")
     args = p.parse_args()
 
     es = ElasticClient()
     es.wait_es()
     out = es.reset_lab_data(delete_rules=args.rules)
-    print("[99] Reset effectué:")
+    print("[99] Reset done:")
     for k, v in out.items():
         print(f"     - {k}: {v}")
     if config.STATE_FILE.is_file():
         config.STATE_FILE.unlink()
-        print("     - state/state.json supprimé")
-    print("\n[99] Lab nettoyé. Pour rejouer la démo:")
+        print("     - state/state.json deleted")
+    print("\n[99] Lab cleaned. To replay the demo:")
     print("     uv run python lab/scripts/02_attack_scenarios.py --wait-alerts 7")
     print("     uv run python lab/scripts/03_triage_loop.py --once")
     if args.rules:
-        print("     (puis) uv run python lab/scripts/01_setup_elastic.py  # recrée les règles")
+        print("     (then) uv run python lab/scripts/01_setup_elastic.py  # recreates the rules")
     return 0
 
 

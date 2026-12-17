@@ -1,13 +1,13 @@
-# Stack locale de démonstration. Le nom de projet est calculé par scripts/common.sh
-# pour isoler chaque installation. Seuls ES, Kibana, OpenCTI et GLPI sont publiés,
-# uniquement sur 127.0.0.1. Les ports hôtes sont configurables dans lab/.env.lab.
+# Local demo stack. The project name is computed by scripts/common.sh
+# to isolate each installation. Only ES, Kibana, OpenCTI and GLPI are published,
+# on 127.0.0.1 only. Host ports are configurable in lab/.env.lab.
 services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:${STACK_VERSION:-8.18.4}
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=true
-      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD requis}
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD required}
       - xpack.security.http.ssl.enabled=false
       - xpack.security.transport.ssl.enabled=false
       - xpack.license.self_generated.type=basic
@@ -30,9 +30,9 @@ services:
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - ELASTICSEARCH_USERNAME=${KIBANA_USER:-kibana_lab}
-      - ELASTICSEARCH_PASSWORD=${KIBANA_PASSWORD:?KIBANA_PASSWORD requis}
+      - ELASTICSEARCH_PASSWORD=${KIBANA_PASSWORD:?KIBANA_PASSWORD required}
       - SERVER_HOST=0.0.0.0
-      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?KIBANA_ENCRYPTION_KEY requis}
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?KIBANA_ENCRYPTION_KEY required}
       - xpack.security.enabled=true
     ports:
       - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
@@ -50,8 +50,8 @@ services:
       timeout: 3s
       retries: 20
 
-  # Stockage S3 interne pour OpenCTI. SeaweedFS remplace MinIO, non disponible
-  # sur certains registries/miroirs. Aucun port hôte n'est exposé.
+  # Internal S3 storage for OpenCTI. SeaweedFS replaces MinIO, which is unavailable
+  # on some registries/mirrors. No host port is exposed.
   seaweedfs:
     image: chrislusf/seaweedfs:4.58
     command: server -dir=/data -s3 -s3.port=8333 -iam -iam.port=8111 -master.volumeSizeLimitMB=512 -volume.max=0
@@ -63,12 +63,12 @@ services:
       timeout: 3s
       retries: 20
 
-  # Broker obligatoire pour OpenCTI 6.x ; Redis sert de cache.
+  # Required broker for OpenCTI 6.x; Redis serves as cache.
   rabbitmq:
     image: rabbitmq:3.13-alpine
     environment:
       - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-opencti}
-      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD requis}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD required}
     volumes:
       - rabbitmqdata:/var/lib/rabbitmq
     healthcheck:
@@ -83,21 +83,21 @@ services:
       - APP__PORT=8080
       - ELASTICSEARCH__URL=http://elasticsearch:9200
       - ELASTICSEARCH__USERNAME=elastic
-      - ELASTICSEARCH__PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD requis}
+      - ELASTICSEARCH__PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD required}
       - REDIS__HOSTNAME=redis
       - MINIO__ENDPOINT=seaweedfs
       - MINIO__PORT=8333
       - MINIO__USE_SSL=false
       - MINIO__ACCESS_KEY=${MINIO_ROOT_USER:-opencti}
-      - MINIO__SECRET_KEY=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD requis}
+      - MINIO__SECRET_KEY=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD required}
       - RABBITMQ__HOSTNAME=rabbitmq
       - RABBITMQ__PORT=5672
       - RABBITMQ__USERNAME=${RABBITMQ_USER:-opencti}
-      - RABBITMQ__PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD requis}
+      - RABBITMQ__PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD required}
       - APP__ADMIN__EMAIL=${OPENCTI_ADMIN_EMAIL:-admin@lab.local}
-      - APP__ADMIN__PASSWORD=${OPENCTI_ADMIN_PASSWORD:?OPENCTI_ADMIN_PASSWORD requis}
-      - APP__ADMIN__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
-      - OPENCTI__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
+      - APP__ADMIN__PASSWORD=${OPENCTI_ADMIN_PASSWORD:?OPENCTI_ADMIN_PASSWORD required}
+      - APP__ADMIN__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN required}
+      - OPENCTI__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN required}
     ports:
       - "127.0.0.1:${OPENCTI_PORT:-8080}:8080"
     depends_on:
@@ -116,9 +116,9 @@ services:
   opencti-worker:
     image: opencti/worker:6.8.6
     environment:
-      # pycti 6.x lit OPENCTI_URL / OPENCTI_TOKEN (sans double underscore).
+      # pycti 6.x reads OPENCTI_URL / OPENCTI_TOKEN (no double underscore).
       - OPENCTI_URL=http://opencti:8080
-      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN required}
       - CONNECTOR_ID=worker-1
       - LOG_LEVEL=info
     depends_on:
@@ -133,10 +133,10 @@ services:
   mariadb:
     image: mariadb:11.8
     environment:
-      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD requis}
+      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD required}
       - MARIADB_DATABASE=glpi
       - MARIADB_USER=glpi
-      - MARIADB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD requis}
+      - MARIADB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD required}
     volumes:
       - dbdata:/var/lib/mysql
     healthcheck:
@@ -148,8 +148,8 @@ services:
   glpi:
     image: glpi/glpi:12.0.3
     environment:
-      # Utilisé uniquement par database:install via l'env du conteneur (pas dans ps).
-      - GLPI_DB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD requis}
+      # Used only by database:install via the container env (not in ps).
+      - GLPI_DB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD required}
     ports:
       - "127.0.0.1:${GLPI_PORT:-8081}:80"
     depends_on:

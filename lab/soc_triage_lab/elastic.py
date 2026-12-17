@@ -1,4 +1,4 @@
-"""Client REST minimal Elasticsearch + Kibana (détection engine) pour le lab."""
+"""Minimal Elasticsearch + Kibana (detection engine) REST client for the lab."""
 from __future__ import annotations
 
 import hashlib
@@ -16,7 +16,7 @@ class ElasticLabError(Exception):
 
 
 def stable_document_id(doc: dict) -> str:
-    """ID déterministe hors timestamp : rejouer un scénario fait un upsert, pas un doublon."""
+    """Deterministic ID excluding the timestamp: replaying a scenario performs an upsert, not a duplicate."""
     core = {key: value for key, value in doc.items() if key != "@timestamp"}
     serialized = json.dumps(core, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:32]
@@ -28,7 +28,7 @@ class ElasticClient:
                  kibana_url: str = config.KIBANA_URL, kibana_user: str = config.KIBANA_USER,
                  kibana_password: str = config.KIBANA_PASSWORD, timeout: int = 30):
         if not es_password:
-            raise ElasticLabError("ES_PASSWORD manquant (lab/.env.lab ou env ES_PASSWORD)")
+            raise ElasticLabError("ES_PASSWORD missing (lab/.env.lab or env ES_PASSWORD)")
         self.es = es_url.rstrip("/")
         self.kibana = kibana_url.rstrip("/")
         self.es_auth = (es_user, es_password)
@@ -36,7 +36,7 @@ class ElasticClient:
         self.timeout = timeout
         self.s = requests.Session()
 
-    # ------------------------------------------------------------ ES brut
+    # ------------------------------------------------------------ Raw ES
     def es_req(self, method: str, path: str, body: Any = None, params: dict | None = None) -> Any:
         r = self.s.request(method, f"{self.es}{path}", auth=self.es_auth, json=body,
                            params=params, timeout=self.timeout)
@@ -44,19 +44,19 @@ class ElasticClient:
             raise ElasticLabError(f"ES {method} {path} -> {r.status_code}: {r.text[:500]}")
         return r.json() if r.content else {}
 
-    # ------------------------------------------------------------ Kibana API (avec kbn-xsrf)
+    # ------------------------------------------------------------ Kibana API (with kbn-xsrf)
     def kibana_req(self, method: str, path: str, body: Any = None, params: dict | None = None,
                    version: str | None = None) -> Any:
         headers = {"kbn-xsrf": "true", "Content-Type": "application/json"}
         if version:
-            headers["version"] = version  # certaines API (notes) exigent l'en-tête de version
+            headers["version"] = version  # some APIs (notes) require the version header
         r = self.s.request(method, f"{self.kibana}{path}", auth=self.kibana_auth, json=body,
                            params=params, headers=headers, timeout=self.timeout)
         if r.status_code >= 400:
             raise ElasticLabError(f"Kibana {method} {path} -> {r.status_code}: {r.text[:500]}")
         return r.json() if r.content else {}
 
-    # ------------------------------------------------------------ attente stack
+    # ------------------------------------------------------------ stack wait
     def wait_es(self, retries: int = 60, delay: float = 5.0) -> dict:
         for _ in range(retries):
             try:
@@ -66,10 +66,10 @@ class ElasticClient:
             except Exception:
                 pass
             time.sleep(delay)
-        raise ElasticLabError("Elasticsearch ne répond pas (voir docker compose logs)")
+        raise ElasticLabError("Elasticsearch is not responding (see docker compose logs)")
 
     def create_kibana_user(self) -> None:
-        """Crée/met à jour l'utilisateur Kibana dédié (idempotent)."""
+        """Creates/updates the dedicated Kibana user (idempotent)."""
         body = {"password": self.kibana_auth[1], "roles": ["kibana_admin"], "enabled": True}
         self.es_req("PUT", f"/_security/user/{self.kibana_auth[0]}", body=body)
 
@@ -78,20 +78,20 @@ class ElasticClient:
             try:
                 st = self.kibana_req("GET", "/api/status")
                 overall = st.get("status", {}).get("overall", {})
-                # Kibana 8.18 expose "level" ; "state" est conservé pour compatibilité.
+                # Kibana 8.18 exposes "level"; "state" is kept for backward compatibility.
                 if overall.get("level", overall.get("state")) == "available":
                     return st
             except Exception:
                 pass
             time.sleep(delay)
-        raise ElasticLabError("Kibana ne répond pas sur /api/status")
+        raise ElasticLabError("Kibana is not responding on /api/status")
 
-    # ------------------------------------------------------------ index logs-lab-*
+    # ------------------------------------------------------------ logs-lab-* indices
     def ensure_logs_template(self) -> None:
-        """Template de mapping pour logs-lab-* (champs requêtés en keyword)."""
+        """Mapping template for logs-lab-* (queried fields as keyword)."""
         body = {
             "index_patterns": ["logs-lab-*"],
-            # priorité > template built-in 'logs-*-*' (data stream) pour garder des index classiques
+            # priority > built-in 'logs-*-*' template (data stream) to keep classic indices
             "priority": 500,
             "template": {
                 "mappings": {
@@ -143,23 +143,23 @@ class ElasticClient:
         try:
             self.es_req("PUT", f"/{config.DECISIONS_INDEX}", body=body)
         except ElasticLabError:
-            pass  # existe déjà
+            pass  # already exists
 
-    # ------------------------------------------------------------ règles de détection
+    # ------------------------------------------------------------ detection rules
     def list_lab_rules(self) -> list[dict]:
-        """Liste les règles taguées 'lab' (via recherche ES dans .kibana? non: via API Kibana _find)."""
+        """Lists rules tagged 'lab' (via ES search in .kibana? no: via the Kibana _find API)."""
         out = self.kibana_req("GET", "/api/detection_engine/rules/_find",
                               params={"page": 1, "per_page": 100, "query": f"tags:{config.RULE_TAG}"})
         return out.get("data", [])
 
     def delete_rule(self, rule_id: str) -> None:
-        # API 2023-10-31: l'id passe en query string, pas dans le path
+        # 2023-10-31 API: the id goes in the query string, not in the path
         self.kibana_req("DELETE", "/api/detection_engine/rules", params={"id": rule_id})
 
     def create_rule(self, payload: dict) -> dict:
         return self.kibana_req("POST", "/api/detection_engine/rules", body=payload)
 
-    # ------------------------------------------------------------ scénarios: bulk index
+    # ------------------------------------------------------------ scenarios: bulk index
     def bulk_index(self, index: str, docs: list[dict]) -> int:
         if not docs:
             return 0
@@ -177,7 +177,7 @@ class ElasticClient:
         return len(docs)
 
     def count_scenario_docs(self) -> int:
-        """Nombre de documents de scénario déjà présents (0 si les index n'existent pas)."""
+        """Number of scenario documents already present (0 if the indices do not exist)."""
         try:
             result = self.es_req("POST", f"/{config.LOGS_INDEX_PATTERN}/_count",
                                  body={"query": {"match_all": {}}})
@@ -187,9 +187,9 @@ class ElasticClient:
                 return 0
             raise
 
-    # ------------------------------------------------------------ alertes (lecture directe ES)
+    # ------------------------------------------------------------ alerts (direct ES read)
     def find_lab_alerts(self, size: int = 100, statuses: list[str] | None = None) -> list[dict]:
-        """Alertes de détection taguées lab. Doc = champs event à la racine + métadonnées aplaties kibana.alert.*."""
+        """Detection alerts tagged lab. Doc = event fields at the root + flattened kibana.alert.* metadata."""
         must = [{"term": {"kibana.alert.rule.tags": config.RULE_TAG}}]
         if statuses:
             must.append({"terms": {"kibana.alert.workflow_status": statuses}})
@@ -206,11 +206,11 @@ class ElasticClient:
                           body={"query": {"term": {"kibana.alert.rule.tags": config.RULE_TAG}}})
         return res.get("count", 0)
 
-    # ------------------------------------------------------------ maj statut alerte (API Kibana officielle 8.18)
+    # ------------------------------------------------------------ alert status update (official Kibana 8.18 API)
     def update_alert_status(self, alert_id: str, status: str) -> None:
-        """POST /api/detection_engine/signals/status — signal_ids = _id des docs alerte.
+        """POST /api/detection_engine/signals/status — signal_ids = _id of the alert docs.
 
-        Statuts: open | in_progress | acknowledged | closed.
+        Statuses: open | in-progress | acknowledged | closed.
         """
         self.kibana_req("POST", "/api/detection_engine/signals/status",
                         body={"status": status, "signal_ids": [alert_id]})
@@ -219,16 +219,16 @@ class ElasticClient:
         res = self.es_req("GET", f"/{config.ALERTS_INDEX_ALIAS}/_doc/{alert_id}")
         return res.get("_source", {}).get("kibana.alert.workflow_status")
 
-    # ------------------------------------------------------------ notes de l'alerte (PATCH /api/note, version 2023-10-31)
+    # ------------------------------------------------------------ alert notes (PATCH /api/note, version 2023-10-31)
     def add_alert_note(self, alert_id: str, text: str) -> dict:
-        """Ajoute une note à l'alerte de détection (visible dans l'onglet Notes du flyout Kibana)."""
+        """Adds a note to the detection alert (visible in the Notes tab of the Kibana flyout)."""
         out = self.kibana_req(
             "PATCH", "/api/note", version="2023-10-31",
             body={"note": {"note": text, "eventId": alert_id, "timelineId": alert_id}},
         )
         persist = out.get("data", {}).get("persistNote", {})
         if persist.get("code") not in (200, None):
-            raise ElasticLabError(f"note non persistée: {persist}")
+            raise ElasticLabError(f"note not persisted: {persist}")
         return persist.get("note", {})
 
     def get_alert_notes(self, alert_id: str) -> list[dict]:
@@ -237,7 +237,7 @@ class ElasticClient:
         return out.get("notes", [])
 
     def delete_all_notes(self) -> int:
-        """Supprime toutes les notes (reset démo) via l'API Kibana (l'index .kibana_security_solution est restreint)."""
+        """Deletes all notes (demo reset) via the Kibana API (the .kibana_security_solution index is restricted)."""
         out = self.kibana_req("GET", "/api/note", version="2023-10-31", params={"perPage": 10000})
         ids = [n["noteId"] for n in out.get("notes", []) if n.get("noteId")]
         if not ids:
@@ -245,9 +245,9 @@ class ElasticClient:
         self.kibana_req("DELETE", "/api/note", version="2023-10-31", body={"noteIds": ids})
         return len(ids)
 
-    # ------------------------------------------------------------ assignation de l'alerte (signals/assignees)
+    # ------------------------------------------------------------ alert assignment (signals/assignees)
     def assign_alert(self, alert_id: str, assignee_id: str) -> None:
-        """Assigne l'alerte à un utilisateur (ex: 'slack:loic'). Stocké dans kibana.alert.workflow_assignee_ids."""
+        """Assigns the alert to a user (e.g. 'slack:loic'). Stored in kibana.alert.workflow_assignee_ids."""
         self.kibana_req("POST", "/api/detection_engine/signals/assignees",
                         body={"assignees": {"add": [assignee_id], "remove": []}, "ids": [alert_id]})
 
@@ -255,24 +255,24 @@ class ElasticClient:
         res = self.es_req("GET", f"/{config.ALERTS_INDEX_ALIAS}/_doc/{alert_id}")
         return res.get("_source", {}).get("kibana.alert.workflow_assignee_ids", [])
 
-    # ------------------------------------------------------------ décisions
+    # ------------------------------------------------------------ decisions
     def index_decision(self, alert_id: str, payload: dict) -> None:
         self.es_req("PUT", f"/{config.DECISIONS_INDEX}/_doc/{alert_id}", body=payload, params={"refresh": "true"})
 
-    # ------------------------------------------------------------ reset (clean démo)
+    # ------------------------------------------------------------ reset (demo clean)
     def reset_lab_data(self, delete_rules: bool = False) -> dict:
         out = {}
-        # 1. alertes de détection (delete-by-query direct sur l'index système du lab)
+        # 1. detection alerts (delete-by-query direct on the lab system index)
         res = self.es_req("POST", f"/{config.ALERTS_INDEX_PATTERN}/_delete_by_query",
                           body={"query": {"term": {"kibana.alert.rule.tags": config.RULE_TAG}}},
                           params={"refresh": "true", "conflicts": "proceed"})
         out["alertes_supprimees"] = res.get("deleted", 0)
-        # 1b. notes des alertes (via API Kibana: DELETE /api/note — l'index .kibana_security_solution est restreint)
+        # 1b. alert notes (via Kibana API: DELETE /api/note — the .kibana_security_solution index is restricted)
         try:
             out["notes_supprimees"] = self.delete_all_notes()
         except ElasticLabError as e:
             out["notes_supprimees"] = f"err ({str(e)[:60]})"
-        # 2. logs scénarios + décisions (noms concrets: ES interdit DELETE wildcard par défaut)
+        # 2. scenario logs + decisions (concrete names: ES forbids wildcard DELETE by default)
         for pattern in (config.LOGS_INDEX_PATTERN, config.DECISIONS_INDEX):
             try:
                 resolved = self.es_req("GET", f"/_resolve/index/{pattern}")
@@ -284,7 +284,7 @@ class ElasticClient:
                 out[f"index_supprime:{pattern}"] = names or "absent"
             except ElasticLabError as e:
                 out[f"index_supprime:{pattern}"] = f"absent ({str(e)[:60]})"
-        # 3. règles
+        # 3. rules
         if delete_rules:
             for r in self.list_lab_rules():
                 self.delete_rule(r["id"])

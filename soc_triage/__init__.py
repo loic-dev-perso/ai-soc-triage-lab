@@ -1,4 +1,4 @@
-"""Agent de tri d'alertes SOC (API Mistral) — package."""
+"""SOC alert-triage agent (Mistral API) — package."""
 from .schemas import Alert, TriageDecision, RapportTriage, ResultatAlerte
 from .threat_intel import ThreatIntel
 from . import guardrails

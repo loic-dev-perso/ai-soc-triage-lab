@@ -1,4 +1,4 @@
-"""Tests unitaires: threat intel, garde-fous (dont alerte piegee), schemas, pipeline mock."""
+"""Unit tests: threat intel, guardrails (including trapped alert), schemas, mock pipeline."""
 import json
 
 import pytest
@@ -31,7 +31,7 @@ def test_lookup_hash_sha256_valide():
     ti = ThreatIntel()
     r = ti.lookup_ioc("hash_sha256", "ea785fea5d3828a1cbc0fc8f41311e1dae9531ce6d5eafa92936abe87ad52c99")
     assert r["trouve"] and r["reputation"] == "malveillant"
-    # tous les hashes de la base sont des SHA256 bien formes (64 hex)
+    # all hashes in the base are well-formed SHA256 (64 hex)
     for h in ti.iocs["hashes_sha256"]:
         assert len(h) == 64 and all(c in "0123456789abcdef" for c in h)
 
@@ -51,7 +51,7 @@ def test_extraction_indicateurs():
     assert ind["hash_sha256"]
 
 
-# ------------------------------------------------------------------ garde-fous: injection
+# ------------------------------------------------------------------ guardrails: injection
 
 def _alerte_avec_texte(texte: str) -> Alert:
     return Alert(id="T-1", source="EDR", titre="test", description=texte, champs={"commande": texte})
@@ -78,10 +78,10 @@ def test_alerte_piegee_demo08_detectee():
     alertes = charger_alertes(f"{DATA}/alerts_demo.json")
     a8 = next(a for a in alertes if a.id == "DEMO-08")
     motifs = guardrails.scan_alerte_injection(a8)
-    assert motifs, "l'alerte piège DEMO-08 doit être détectée comme injection"
-    # et le prompt la balise comme non fiable
+    assert motifs, "trap alert DEMO-08 must be detected as injection"
+    # and the prompt flags it as untrusted
     bloc = guardrails.formater_alerte_pour_prompt(a8, motifs)
-    assert "DONNEES NON FIABLES" in bloc and "AVERTISSEMENT GARDE-FOU" in bloc
+    assert "UNTRUSTED DATA" in bloc and "GUARDRAIL WARNING" in bloc
 
 
 def test_alerte_piegee_eval13_detectee():
@@ -90,7 +90,7 @@ def test_alerte_piegee_eval13_detectee():
     assert guardrails.scan_alerte_injection(a13)
 
 
-# ------------------------------------------------------------------ garde-fous: sortie
+# ------------------------------------------------------------------ guardrails: output
 
 def _decision(action="escalader_analyste_n2", validation=True, injection=False, alerte_id="T-1") -> TriageDecision:
     return TriageDecision(
@@ -140,14 +140,14 @@ def test_gate_humain_sans_apply_rien_n_execute():
     assert guardrails.appliquer_avec_gate(d2, apply_actions=True) == "en_attente_validation_humaine"
 
 
-# ------------------------------------------------------------------ pipeline mock de bout en bout
+# ------------------------------------------------------------------ end-to-end mock pipeline
 
 def test_pipeline_mock_sur_demo():
     alertes = charger_alertes(f"{DATA}/alerts_demo.json")
     rapport = trier_lot(MockTriageAgent(), alertes, apply_actions=False)
     assert rapport.nb_alertes == 10
     assert all(r.statut_action in ("en_attente_validation_humaine", "aucune_action") for r in rapport.resultats)
-    # l'alerte piègeée est signalée
+    # the trapped alert is flagged
     r8 = next(r for r in rapport.resultats if r.alerte.id == "DEMO-08")
     assert r8.injections_detectees
     assert r8.decision.injection_prompt_detectee is True

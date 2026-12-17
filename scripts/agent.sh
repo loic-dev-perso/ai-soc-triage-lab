@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-if [ -z "${BASH_VERSION:-}" ]; then echo "Ce script nécessite bash." >&2; exit 2; fi
-# Gère les processus de démo : app Slack Socket Mode + boucle de tri.
-# Usage : bash scripts/agent.sh start|stop|status|check
+if [ -z "${BASH_VERSION:-}" ]; then echo "This script requires bash." >&2; exit 2; fi
+# Manages the demo processes: Slack Socket Mode app + triage loop.
+# Usage: bash scripts/agent.sh start|stop|status|check
 set -euo pipefail
 # shellcheck disable=SC1091
 . "$(dirname "$0")/common.sh"
@@ -12,7 +12,7 @@ ACTION="${1:-status}"
 PYTHON_BIN="$SOC_ROOT/.venv/bin/python"
 if [ "$ACTION" = "start" ] || [ "$ACTION" = "check" ]; then
   if [ ! -x "$PYTHON_BIN" ]; then
-    echo "Environnement Python absent. Lancez d'abord scripts/install.sh ou uv sync --group lab." >&2
+    echo "Python environment missing. Run scripts/install.sh or uv sync --group lab first." >&2
     exit 1
   fi
 fi
@@ -20,7 +20,9 @@ fi
 TRIAGE_PATTERN="03_triage_loop.py"
 TRIAGE_READY='\[03\] Agent:'
 SLACK_PATTERN="soc_triage_lab.slack_app"
-SLACK_READY='\[bolt\] Socket Mode démarré'
+# Matches the log line printed by soc_triage_lab/slack_app.py ("[bolt] Socket Mode started ...").
+# Keep in sync with that file if its message ever changes.
+SLACK_READY='\[bolt\] Socket Mode started'
 
 pid_file() { echo "$SOC_ROOT/lab/state/$1.pid"; }
 log_file() { echo "$SOC_ROOT/lab/state/$1.log"; }
@@ -48,16 +50,16 @@ start_one() {
   file=$(pid_file "$name")
   log=$(log_file "$name")
   if is_ready "$name" "$pattern" "$ready_pattern"; then
-    echo "[agent] $name déjà actif et prêt (PID $(cat "$file"))."
+    echo "[agent] $name already active and ready (PID $(cat "$file"))."
     return 0
   fi
   if is_running "$name" "$pattern"; then
-    echo "[agent] Arrêt d'une instance de $name qui n'est pas prête..."
+    echo "[agent] Stopping a $name instance that is not ready..."
     stop_one "$name" "$pattern"
   fi
   rm -f "$file"
   [ ! -f "$log" ] || mv -f "$log" "$log.1" 2>/dev/null || true
-  echo "[agent] Démarrage de $name..."
+  echo "[agent] Starting $name..."
   nohup env PYTHONPATH="$SOC_ROOT/lab:$SOC_ROOT" "$PYTHON_BIN" -u "$@" \
     >>"$log" 2>&1 </dev/null &
   pid=$!
@@ -66,18 +68,18 @@ start_one() {
 
   for _ in $(seq 1 30); do
     if ! is_running "$name" "$pattern"; then
-      echo "[agent] $name s'est arrêté au démarrage. Dernières lignes:" >&2
+      echo "[agent] $name stopped at startup. Last lines:" >&2
       tail -n 30 "$log" >&2 || true
       rm -f "$file"
       return 1
     fi
     if grep -q "$ready_pattern" "$log" 2>/dev/null; then
-      echo "[agent] $name actif et prêt (PID $pid), log: $log"
+      echo "[agent] $name active and ready (PID $pid), log: $log"
       return 0
     fi
     sleep 1
   done
-  echo "[agent] $name ne devient pas prêt en 30 s. Dernières lignes:" >&2
+  echo "[agent] $name did not become ready within 30 s. Last lines:" >&2
   tail -n 30 "$log" >&2 || true
   stop_one "$name" "$pattern"
   return 1
@@ -93,14 +95,14 @@ stop_one() {
       kill -0 "$pid" 2>/dev/null || break
       sleep 1
     done
-    # Re-valide le PID et le pattern avant un kill forcé (protection contre réutilisation).
+    # Re-validate the PID and the pattern before a forced kill (protection against reuse).
     if is_running "$name" "$pattern"; then
       kill -9 "$pid" 2>/dev/null || true
     fi
   fi
   rm -f "$file" "$file.tmp"
-  # Fallback si le pidfile a été perdu : comparaison littérale du chemin de
-  # .venv et du pattern, sans regex pkill sensible aux métacaractères du chemin.
+  # Fallback if the pidfile was lost: literal comparison of the .venv path and
+  # the pattern, without a pkill regex sensitive to path metacharacters.
   python3 - "$SOC_ROOT/.venv/bin/python" "$pattern" <<'PY' 2>/dev/null || true
 import os
 import signal
@@ -122,15 +124,15 @@ for line in processes.splitlines():
         except (ProcessLookupError, PermissionError):
             pass
 PY
-  echo "[agent] $name arrêté."
+  echo "[agent] $name stopped."
 }
 
 status_one() {
   local name="$1" pattern="$2"
   if is_running "$name" "$pattern"; then
-    echo "$name : actif (PID $(cat "$(pid_file "$name")"))"
+    echo "$name: active (PID $(cat "$(pid_file "$name")"))"
   else
-    echo "$name : arrêté"
+    echo "$name: stopped"
   fi
 }
 
@@ -145,13 +147,13 @@ PY
 case "$ACTION" in
   start)
     if ! slack_config=$(slack_is_configured); then
-      echo "[agent] ERREUR: impossible de lire la configuration Slack." >&2
+      echo "[agent] ERROR: cannot read the Slack configuration." >&2
       exit 1
     fi
     if [ "$slack_config" = "1" ] && [ "${SLACK_DRY_RUN:-0}" != "1" ]; then
       start_one slack "$SLACK_PATTERN" "$SLACK_READY" -m soc_triage_lab.slack_app
     else
-      echo "[agent] Slack non configuré ou SLACK_DRY_RUN=1 : app Socket Mode non lancée."
+      echo "[agent] Slack not configured or SLACK_DRY_RUN=1: Socket Mode app not started."
     fi
 
     triage_args=(lab/scripts/03_triage_loop.py --interval "${POLL_INTERVAL:-15}"
@@ -159,7 +161,7 @@ case "$ACTION" in
                  --max-consecutive-errors "${MAX_CONSECUTIVE_ERRORS:-12}")
     if [ "${SOC_TRIAGE_MOCK:-0}" = "1" ]; then
       triage_args+=(--mock)
-      echo "[agent] Mode mock deterministe (aucun appel API Mistral)."
+      echo "[agent] Deterministic mock mode (no Mistral API calls)."
     fi
     (cd "$SOC_ROOT" && start_one triage "$TRIAGE_PATTERN" "$TRIAGE_READY" "${triage_args[@]}")
     ;;
@@ -174,26 +176,26 @@ case "$ACTION" in
   check)
     failed=0
     if ! is_ready triage "$TRIAGE_PATTERN" "$TRIAGE_READY"; then
-      echo "[agent] ERREUR: la boucle de tri n'est pas active et prête." >&2
+      echo "[agent] ERROR: the triage loop is not active and ready." >&2
       failed=1
     fi
     if ! slack_config=$(slack_is_configured); then
-      echo "[agent] ERREUR: impossible de lire la configuration Slack." >&2
+      echo "[agent] ERROR: cannot read the Slack configuration." >&2
       exit 1
     fi
     if [ "$slack_config" = "1" ] && [ "${SLACK_DRY_RUN:-0}" != "1" ] \
       && ! is_ready slack "$SLACK_PATTERN" "$SLACK_READY"; then
-      echo "[agent] ERREUR: l'app Slack attendue n'est pas active et prête." >&2
+      echo "[agent] ERROR: the expected Slack app is not active and ready." >&2
       failed=1
     fi
     if [ "$failed" -ne 0 ]; then
-      echo "[agent] Consultez lab/state/triage.log et slack.log." >&2
+      echo "[agent] See lab/state/triage.log and slack.log." >&2
       exit 1
     fi
-    echo "[agent] Processus de démo actifs et prêts."
+    echo "[agent] Demo processes active and ready."
     ;;
   *)
-    echo "Usage : bash scripts/agent.sh start|stop|status|check" >&2
+    echo "Usage: bash scripts/agent.sh start|stop|status|check" >&2
     exit 2
     ;;
 esac

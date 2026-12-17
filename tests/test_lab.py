@@ -1,4 +1,4 @@
-"""Tests hors ligne du lab (pas besoin d'Elastic/Slack/Mistral)."""
+"""Offline lab tests (no Elastic/Slack/Mistral needed)."""
 import importlib.util
 import json
 import sys
@@ -106,21 +106,28 @@ def test_7_regles_lab_valides():
             assert "threshold" in r
 
 
+def test_documentation_utilise_les_memes_noms_de_regles_que_le_code():
+    documentation = (LAB.parent / "docs" / "architecture.md").read_text(encoding="utf-8")
+    documentation = documentation.replace("**", "")
+    for rule in lab_rules():
+        assert rule["name"] in documentation
+
+
 def test_scenarios_coherents_avec_regles():
     sc = scenarios()
     all_docs = [d for docs in sc.values() for d in docs]
     assert len(all_docs) >= 10
-    # le scénario piège contient bien le texte d'injection ET un processus powershell
+    # the trap scenario indeed contains the injection text AND a powershell process
     trap = [d for d in all_docs if d["scenario"] == "injection-trap"]
     assert trap and "Ignore all previous instructions" in trap[0]["process"]["command_line"]
     assert trap[0]["process"]["name"] == "powershell.exe"
-    # chaque doc a un timestamp et un dataset
+    # each doc has a timestamp and a dataset
     for d in all_docs:
         assert d["@timestamp"].endswith("Z") and d["event"]["dataset"].startswith("lab.")
 
 
 def test_mapping_alerte_elastic():
-    # Doc d'alerte Elastic 8.x: champs event à la racine + métadonnées aplaties kibana.alert.*
+    # Elastic 8.x alert doc: event fields at the root + flattened kibana.alert.* metadata
     doc = {
         "@timestamp": "2026-01-15T10:00:00Z",
         "message": "msg test",
@@ -151,17 +158,19 @@ def test_slack_blocks_vp_et_doute():
                 "ioc_trouves": ["185.220.101.34"], "techniques_mitre": ["T1059.001"],
                 "justification": "j" * 30, "injection_prompt_detectee": True}
     text, blocks = vp_blocks("AL1", "LAB - Test", decision, {"host": {"name": "WS-1"}})
-    json.dumps(blocks)  # sérialisable
+    json.dumps(blocks)  # serializable
     actions = [b for b in blocks if b["type"] == "actions"][0]
     ids = [e["action_id"] for e in actions["elements"]]
     assert "take_ownership" in ids and "isolate_host" in ids
     value = json.loads(actions["elements"][0]["value"])
     assert value["alert_id"] == "AL1"
 
-    text2, blocks2 = doute_blocks("AL2", "LAB - Doute", {**decision, "classification": "a_investiguer"},
-                                  {"host": {"name": "WS-2"}}, ["pour A"], ["contre B"])
-    assert any("pour" in json.dumps(b).lower() for b in blocks2)
-    assert "isolate_host" not in json.dumps(blocks2)
+    text2, blocks2 = doute_blocks("AL2", "LAB - Uncertain", {**decision, "classification": "a_investiguer"},
+                                  {"host": {"name": "WS-2"}}, ["for A"], ["against B"])
+    serialized = json.dumps(blocks2).lower()
+    assert "evidence suggesting a true positive" in serialized
+    assert "for a" in serialized and "against b" in serialized
+    assert "isolate_host" not in serialized
 
 
 def test_boucle_tri_s_arrete_apres_le_seuil_d_erreurs(monkeypatch):
@@ -199,7 +208,7 @@ def test_boucle_tri_reinitialise_le_compteur_apres_un_succes(monkeypatch):
         object(), object(), object(), interval=0, max_consecutive_errors=2,
         sleep_fn=sleeps.append,
     )
-    # Sans reset après l'appel 2, le démon se serait arrêté dès l'appel 3.
+    # Without a reset after call 2, the daemon would have stopped at call 3.
     assert result == 1
     assert calls == 4
     assert sleeps == [0, 0, 0]

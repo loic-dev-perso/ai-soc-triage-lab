@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Dépendances
+      - name: Dependencies
         run: uv sync --group lab --group dev
-      - name: Tests (incluent syntaxe shell et scan de secrets)
+      - name: Tests (include shell syntax and secret scanning)
         run: uv run pytest -q
