@@ -175,7 +175,7 @@ def test_agent_start_check_stop_avec_processus_factice(tmp_path: Path):
         checked = run("bash", str(agent), "check", cwd=tmp_path)
         assert checked.returncode == 0, checked.stderr + checked.stdout
         pid = int((tmp_path / "lab" / "state" / "triage.pid").read_text())
-        assert run("ps", "-p", str(pid), "-o", "command=").stdout.strip()
+        assert run("ps", "-ww", "-p", str(pid), "-o", "command=").stdout.strip()
     finally:
         run("bash", str(agent), "stop", cwd=tmp_path)
     stopped = run("bash", str(agent), "status", cwd=tmp_path)
@@ -202,8 +202,16 @@ def test_agent_stop_secours_utilise_des_comparaisons_litterales(tmp_path: Path):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
-        time.sleep(0.2)
-        assert process.poll() is None
+        # Wait until exec is visible in ps; a fixed short sleep is racy on Linux.
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            assert process.poll() is None
+            command = run("ps", "-ww", "-p", str(process.pid), "-o", "command=").stdout
+            if str(python_bin) in command and fake_script.name in command:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError(f"Child command not visible in ps: {command}")
         # No pidfile: only the ps-enumeration fallback can stop this process.
         result = run("bash", str(scripts / "agent.sh"), "stop", cwd=root)
         assert result.returncode == 0, result.stderr

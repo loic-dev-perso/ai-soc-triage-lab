@@ -34,7 +34,8 @@ is_running() {
   pid=$(cat "$file" 2>/dev/null || true)
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
-  command=$(ps -p "$pid" -o command= 2>/dev/null || true)
+  # Wide output prevents Linux ps from truncating long paths before the pattern.
+  command=$(ps -ww -p "$pid" -o command= 2>/dev/null || true)
   [[ "$command" == *"$pattern"* ]]
 }
 
@@ -66,6 +67,9 @@ start_one() {
   echo "$pid" >"$file.tmp"
   mv "$file.tmp" "$file"
 
+  # Let the child complete exec before validating its command line. Without this
+  # grace period, Linux can report the parent command and cause a false startup failure.
+  sleep 1
   for _ in $(seq 1 30); do
     if ! is_running "$name" "$pattern"; then
       echo "[agent] $name stopped at startup. Last lines:" >&2
@@ -111,7 +115,7 @@ import sys
 
 python_bin, pattern = sys.argv[1:]
 try:
-    processes = subprocess.check_output(["ps", "-eo", "pid=,command="], text=True)
+    processes = subprocess.check_output(["ps", "-ww", "-eo", "pid=,command="], text=True)
 except (OSError, subprocess.CalledProcessError):
     raise SystemExit(0)
 for line in processes.splitlines():
