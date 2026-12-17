@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "soc-triage-agent"
+version = "0.2.0"
+description = "Agent SOC de tri d'alertes Mistral avec lab Elastic, OpenCTI, GLPI et Slack."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "mistralai>=1.5",
+    "pydantic>=2.7",
+    "requests>=2.32",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+lab = [
+    "slack-sdk>=3.33",
+    "slack-bolt>=1.23",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+lab = [
+    "slack-sdk>=3.33",
+    "slack-bolt>=1.23",
+]
+
+[tool.setuptools]
+packages = ["soc_triage"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

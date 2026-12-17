@@ -1,0 +1,171 @@
+# Stack locale de démonstration. Le nom de projet est calculé par scripts/common.sh
+# pour isoler chaque installation. Seuls ES, Kibana, OpenCTI et GLPI sont publiés,
+# uniquement sur 127.0.0.1. Les ports hôtes sont configurables dans lab/.env.lab.
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${STACK_VERSION:-8.18.4}
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD requis}
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+      - xpack.license.self_generated.type=basic
+      - cluster.routing.allocation.disk.threshold_enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+    ulimits:
+      memlock: -1
+    ports:
+      - "127.0.0.1:${ES_PORT:-9200}:9200"
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${STACK_VERSION:-8.18.4}
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - ELASTICSEARCH_USERNAME=${KIBANA_USER:-kibana_lab}
+      - ELASTICSEARCH_PASSWORD=${KIBANA_PASSWORD:?KIBANA_PASSWORD requis}
+      - SERVER_HOST=0.0.0.0
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY:?KIBANA_ENCRYPTION_KEY requis}
+      - xpack.security.enabled=true
+    ports:
+      - "127.0.0.1:${KIBANA_PORT:-5601}:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  redis:
+    image: redis:7.4-alpine
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Stockage S3 interne pour OpenCTI. SeaweedFS remplace MinIO, non disponible
+  # sur certains registries/miroirs. Aucun port hôte n'est exposé.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    command: server -dir=/data -s3 -s3.port=8333 -iam -iam.port=8111 -master.volumeSizeLimitMB=512 -volume.max=0
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 3 http://127.0.0.1:9333/cluster/status >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Broker obligatoire pour OpenCTI 6.x ; Redis sert de cache.
+  rabbitmq:
+    image: rabbitmq:3.13-alpine
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-opencti}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD requis}
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  opencti:
+    image: opencti/platform:6.8.6
+    environment:
+      - APP__PORT=8080
+      - ELASTICSEARCH__URL=http://elasticsearch:9200
+      - ELASTICSEARCH__USERNAME=elastic
+      - ELASTICSEARCH__PASSWORD=${ELASTIC_PASSWORD:?ELASTIC_PASSWORD requis}
+      - REDIS__HOSTNAME=redis
+      - MINIO__ENDPOINT=seaweedfs
+      - MINIO__PORT=8333
+      - MINIO__USE_SSL=false
+      - MINIO__ACCESS_KEY=${MINIO_ROOT_USER:-opencti}
+      - MINIO__SECRET_KEY=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD requis}
+      - RABBITMQ__HOSTNAME=rabbitmq
+      - RABBITMQ__PORT=5672
+      - RABBITMQ__USERNAME=${RABBITMQ_USER:-opencti}
+      - RABBITMQ__PASSWORD=${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD requis}
+      - APP__ADMIN__EMAIL=${OPENCTI_ADMIN_EMAIL:-admin@lab.local}
+      - APP__ADMIN__PASSWORD=${OPENCTI_ADMIN_PASSWORD:?OPENCTI_ADMIN_PASSWORD requis}
+      - APP__ADMIN__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
+      - OPENCTI__TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
+    ports:
+      - "127.0.0.1:${OPENCTI_PORT:-8080}:8080"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    volumes:
+      - openctidata:/opt/opencti/storage
+    restart: unless-stopped
+
+  opencti-worker:
+    image: opencti/worker:6.8.6
+    environment:
+      # pycti 6.x lit OPENCTI_URL / OPENCTI_TOKEN (sans double underscore).
+      - OPENCTI_URL=http://opencti:8080
+      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN:?OPENCTI_ADMIN_TOKEN requis}
+      - CONNECTOR_ID=worker-1
+      - LOG_LEVEL=info
+    depends_on:
+      opencti:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD requis}
+      - MARIADB_DATABASE=glpi
+      - MARIADB_USER=glpi
+      - MARIADB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD requis}
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  glpi:
+    image: glpi/glpi:12.0.3
+    environment:
+      # Utilisé uniquement par database:install via l'env du conteneur (pas dans ps).
+      - GLPI_DB_PASSWORD=${MARIADB_PASSWORD:?MARIADB_PASSWORD requis}
+    ports:
+      - "127.0.0.1:${GLPI_PORT:-8081}:80"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    volumes:
+      - glpiconfig:/etc/glpi
+      - glpidata:/var/lib/glpi
+    restart: unless-stopped
+
+volumes:
+  esdata:
+  redisdata:
+  s3data:
+  rabbitmqdata:
+  openctidata:
+  dbdata:
+  glpiconfig:
+  glpidata:

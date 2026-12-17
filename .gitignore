@@ -1,0 +1,34 @@
+# Secrets — jamais commiter
+.env
+.env.*
+!.env.example
+!lab/.env.lab.example
+!lab/.env.slack.example
+*.pem
+*.key
+
+# Environnements Python et caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# État local et résultats générés
+lab/state/
+results/*
+!results/.gitkeep
+*.log
+*.pid
+
+# Fichiers système/éditeur
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~

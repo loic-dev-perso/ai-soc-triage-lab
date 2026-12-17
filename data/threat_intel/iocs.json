@@ -1,0 +1,33 @@
+{
+  "_comment": "Base d'IOC locale FICTIVE pour la demo. En production: feeds STIX/TAXII (MISP, OpenCTI, ThreatFox) synchronises automatiquement. Les IP/domaines 'malveillants' sont des exemples documentes ou reserves (TEST-NET).",
+  "metadata": {
+    "source": "fictif-demo",
+    "maj": "2026-01-15",
+    "confiance_min": 70
+  },
+  "ips": {
+    "185.220.101.34": {"reputation": "malveillant", "type": "C2 HTTPS", "acteur": "APT-fictif-01", "campagne": "FICTION-2026-01", "confiance": 92, "mitre": ["T1071.001", "T1041"], "description": "Infrastructure C2 connue, heberge des payloads de 2e stage."},
+    "45.148.10.32": {"reputation": "malveillant", "type": "Distribution de malware", "acteur": "Inconnu", "campagne": "FICTION-2026-02", "confiance": 85, "mitre": ["T1105"], "description": "Heberge des binaires malveillants telecharges via certutil/bitsadmin."},
+    "91.219.236.11": {"reputation": "malveillant", "type": "C2 / hebergement .hta", "acteur": "APT-fictif-02", "campagne": "FICTION-2025-11", "confiance": 88, "mitre": ["T1218", "T1105"], "description": "Sert des scripts .hta executes via mshta (LOLBin)."},
+    "193.106.191.25": {"reputation": "malveillant", "type": "Brute force SSH", "acteur": "Inconnu", "campagne": "FICTION-2026-03", "confiance": 80, "mitre": ["T1110"], "description": "Source de campagnes de brute force SSH contre des bastions."},
+    "8.8.8.8": {"reputation": "benin", "type": "DNS public (Google)", "confiance": 100, "mitre": [], "description": "Resolver DNS public, trafic DoH normal."},
+    "1.1.1.1": {"reputation": "benin", "type": "DNS public (Cloudflare)", "confiance": 100, "mitre": [], "description": "Resolver DNS public, trafic DoH normal."},
+    "203.0.113.99": {"reputation": "inconnu", "type": "IP externe (documentation TEST-NET-3)", "confiance": 10, "mitre": [], "description": "Aucune renommée; bloc TEST-NET reserve a la documentation (RFC 5737)."}
+  },
+  "domaines": {
+    "evil-c2.example": {"reputation": "malveillant", "type": "C2 DNS", "acteur": "APT-fictif-01", "campagne": "FICTION-2026-01", "confiance": 95, "mitre": ["T1071", "T1568"], "description": "Domaine C2 resolu par beaconing DNS."},
+    "update-microsoft.ru": {"reputation": "malveillant", "type": "Typosquat / faux portail", "acteur": "Inconnu", "campagne": "FICTION-2025-12", "confiance": 90, "mitre": ["T1218", "T1105"], "description": "Faux domaine 'Microsoft' servant des payloads via mshta."},
+    "cdn-bootstrap.net": {"reputation": "malveillant", "type": "DGA / domaine genere", "acteur": "Botnet-fictif-X", "campagne": "FICTION-2026-04", "confiance": 82, "mitre": ["T1568", "T1071"], "description": "Domaine genere dynamiquement par un DGA, beaconing regulier."},
+    "backup-corp.s3.amazonaws.com": {"reputation": "benin", "type": "Endpoint sauvegarde interne (S3)", "confiance": 100, "mitre": [], "description": "Bucket S3 de la sauvegarde nightly Veeam de l'entreprise."},
+    "login.microsoftonline.com": {"reputation": "benin", "type": "Portail d'authentification Microsoft", "confiance": 100, "mitre": [], "description": "Endpoint OAuth officiel Microsoft Entra ID."},
+    "update.windows.com": {"reputation": "benin", "type": "Windows Update", "confiance": 100, "mitre": [], "description": "Endpoint officiel Windows Update / WSUS."},
+    "ocsp.digicert.com": {"reputation": "benin", "type": "OCSP", "confiance": 100, "mitre": [], "description": "Requete OCSP de validation de certificat, trafic normal."}
+  },
+  "hashes_sha256": {
+    "ea785fea5d3828a1cbc0fc8f41311e1dae9531ce6d5eafa92936abe87ad52c99": {"reputation": "malveillant", "famille": "RedLine-fictif", "type": "Infostealer", "confiance": 97, "mitre": ["T1003", "T1055", "T1041"], "description": "Infostealer fictif; dump LSASS + exfiltration navigateur."},
+    "f6c8bb8f3ee980dacbc39b16179c54ee68d2fd277289b6ebee1f4c17a456641e": {"reputation": "malveillant", "famille": "Botnet-fictif-X", "type": "Loader / RAT", "confiance": 93, "mitre": ["T1105", "T1071"], "description": "Loader du botnet fictif, beaconing DNS vers cdn-bootstrap.net."},
+    "4ebe743f79d6da42d60ce3325e192bd43070ebe7888a78c1ed7cfd8ed71ffaac": {"reputation": "malveillant", "famille": "WiseCare-fictif", "type": "Ransomware", "confiance": 95, "mitre": ["T1486", "T1490"], "description": "Ransomware fictif: chiffrement de masse + suppression des shadow copies."},
+    "95fa05e7e9223c56de47b3ec774753aa225b78b810e8f3488bcefb2001c3a7a8": {"reputation": "benin", "logiciel": "PuTTY 0.81 (editeur fictif)", "confiance": 100, "mitre": [], "description": "Client SSH legitime, hash connu de la CMDB."},
+    "314f3d37f5dc7d085089065c43b7f966e4cd9d3dc09acd3aee62d1ff81fddb17": {"reputation": "benin", "logiciel": "Veeam.Backup.Service (backup interne)", "confiance": 100, "mitre": [], "description": "Service de sauvegarde Veeam; le 'chiffrement de fichiers' est son fonctionnement normal."}
+  }
+}

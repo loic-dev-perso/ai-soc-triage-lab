@@ -1,0 +1,24 @@
+{
+  "_comment": "Sous-ensemble local et fictif de MITRE ATT&CK (Enterprise) utilise pour l'enrichissement. En production, remplacer par le STIX bundle officiel (https://github.com/mitre-attack/attack-stix-data).",
+  "techniques": {
+    "T1059": {"nom": "Command and Scripting Interpreter", "tactiques": ["Execution"], "description": "Execution de commandes via un interpreteur (cmd, PowerShell, bash, script host...)."},
+    "T1059.001": {"nom": "PowerShell", "tactiques": ["Execution"], "description": "Utilisation de PowerShell pour executer du code, souvent avec -EncodedCommand pour masquer la charge utile."},
+    "T1105": {"nom": "Ingress Tool Transfer", "tactiques": ["Command and Control"], "description": "Telechargement d'un outil malveillant depuis l'exterieur vers la machine victime (certutil, bitsadmin, curl...)."},
+    "T1071": {"nom": "Application Layer Protocol", "tactiques": ["Command and Control"], "description": "Communication C2 via des protocoles applicatifs (HTTP/S, DNS, SMTP) pour se fondre dans le trafic legitime."},
+    "T1071.001": {"nom": "Web Protocols", "tactiques": ["Command and Control"], "description": "C2 sur HTTP/HTTPS, souvent vers des domaines d'apparence legitime ou des IP directement."},
+    "T1041": {"nom": "Exfiltration Over C2 Channel", "tactiques": ["Exfiltration"], "description": "Exfiltration de donnees via le canal C2 etabli, souvent par gros volumes vers une destination externe."},
+    "T1218": {"nom": "System Binary Proxy Execution", "tactiques": ["Defense Evasion"], "description": "Detournement de binaires systemes signés (rundll32, mshta, regsvr32, certutil) pour executer du code malveillant."},
+    "T1053.005": {"nom": "Scheduled Task", "tactiques": ["Persistence", "Privilege Escalation", "Execution"], "description": "Creation de taches planifiees (schtasks) pour la persistance ou l'execution periodique."},
+    "T1547.001": {"nom": "Registry Run Keys / Startup Folder", "tactiques": ["Persistence", "Privilege Escalation"], "description": "Persistance via les cles Run du registre ou le dossier Demarrage."},
+    "T1003.001": {"nom": "OS Credential Dumping: LSASS Memory", "tactiques": ["Credential Access"], "description": "Dump de la memoire de lsass.exe pour extraire des identifiants (mimikatz, MiniDump de comsvcs...)."},
+    "T1110": {"nom": "Brute Force", "tactiques": ["Credential Access"], "description": "Tentatives repetees de connexion (SSH, VPN, RDP) pour deviner un mot de passe."},
+    "T1078": {"nom": "Valid Accounts", "tactiques": ["Persistence", "Defense Evasion", "Initial Access"], "description": "Utilisation de comptes valides (compromis ou crees) pour se connecter, y compris depuis des geolocalisations inhabituelles."},
+    "T1566.001": {"nom": "Spearphishing Attachment", "tactiques": ["Initial Access"], "description": "Ouverture d'une piece jointe malveillante recue par email (macro Office, exe renomme...)."},
+    "T1046": {"nom": "Network Service Discovery", "tactiques": ["Discovery"], "description": "Scan de ports/services internes pour la reconnaissance (nmap-like) depuis un poste compromis."},
+    "T1568": {"nom": "Dynamic Resolution", "tactiques": ["Command and Control"], "description": "Resolution DNS de domaines generes dynamiquement (DGA) pour joindre le C2."},
+    "T1486": {"nom": "Data Encrypted for Impact", "tactiques": ["Impact"], "description": "Chiffrement de masse des fichiers, typique des ransomwares (mais aussi produit par les outils de backup)."},
+    "T1204.002": {"nom": "Malicious File", "tactiques": ["Execution"], "description": "L'utilisateur execute un fichier malveillant (souvent lance depuis une macro Office)."},
+    "T1055": {"nom": "Process Injection", "tactiques": ["Defense Evasion", "Privilege Escalation"], "description": "Injection de code dans un processus legitime (ex: notepad.exe spawning cmd.exe anormal)."},
+    "T1190": {"nom": "Exploit Public-Facing Application", "tactiques": ["Initial Access"], "description": "Exploitation d'une vulnerabilite sur une application exposee sur Internet (VPN, portail web...)."}
+  }
+}
